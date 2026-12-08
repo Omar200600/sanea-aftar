@@ -1,1 +1,1461 @@
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>صانع الأفاتار بالذكاء الاصطناعي</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800;900&display=swap" rel="stylesheet">
+    <style>
+        * {
+            font-family: 'Cairo', system-ui, -apple-system, sans-serif;
+            box-sizing: border-box;
+        }
+        body {
+            background: linear-gradient(135deg, #f8fafc 0%, #eff6ff 55%, #eef2ff 100%);
+            color: #0f172a;
+            min-height: 100vh;
+            margin: 0;
+        }
+        .glass-card {
+            background: rgba(255, 255, 255, 0.94);
+            backdrop-filter: blur(12px);
+            border: 1px solid rgba(226, 232, 240, 0.95);
+        }
+        .hidden {
+            display: none !important;
+        }
+        .flex {
+            display: flex;
+        }
+        @keyframes pulseGlow {
+            0%, 100% { box-shadow: 0 0 0 0 rgba(37, 99, 235, 0.25); }
+            50% { box-shadow: 0 0 0 12px rgba(37, 99, 235, 0); }
+        }
+        .generating-anim {
+            animation: pulseGlow 2s infinite;
+            border-radius: 1rem;
+        }
+        #embedModal:not(.hidden) {
+            display: flex;
+        }
+        #threeViewport canvas {
+            display: block;
+            width: 100% !important;
+            height: 100% !important;
+            touch-action: none;
+        }
+    </style>
+</head>
+<body class="min-h-screen flex flex-col">
+    <!-- الشريط العلوي -->
+    <header class="bg-white/95 backdrop-blur border-b border-slate-200 px-4 py-3 sticky top-0 z-30 shadow-sm">
+        <div class="max-w-6xl mx-auto flex flex-wrap items-center justify-between gap-2">
+            <div class="flex items-center gap-2.5">
+                <div class="w-10 h-10 rounded-2xl bg-gradient-to-tr from-blue-600 via-indigo-600 to-sky-400 flex items-center justify-center text-white font-black text-lg shadow-md">
+                    AI
+                </div>
+                <div>
+                    <h1 class="text-base sm:text-lg font-extrabold text-slate-900 leading-tight">صانع الأفاتار بالذكاء الاصطناعي</h1>
+                    <p class="text-[11px] sm:text-xs text-slate-500 font-semibold">توليد بالذكاء • حركة ونطق • دمج في المشاهد • استدعاء برابط</p>
+                </div>
+            </div>
 
+            <div class="flex items-center gap-2">
+                <button type="button" id="openEmbedModalBtn" class="flex items-center gap-1.5 bg-indigo-600 hover:bg-indigo-700 active:scale-95 text-white px-3 py-2 rounded-xl text-xs sm:text-sm font-bold shadow transition">
+                    <span>🧩 كود الدمج والربط</span>
+                </button>
+                <button id="downloadAppBtn" class="flex items-center gap-1.5 bg-emerald-600 hover:bg-emerald-700 active:scale-95 text-white px-3 sm:px-4 py-2 rounded-xl text-xs sm:text-sm font-bold shadow transition">
+                    <span>📥 تنزيل التطبيق</span>
+                </button>
+            </div>
+        </div>
+    </header>
+
+    <!-- المحتوى الرئيسي -->
+    <main class="flex-1 max-w-6xl w-full mx-auto p-3 sm:p-6 grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+        <!-- لوحة الإعدادات والتوليد (اليمين) -->
+        <section class="lg:col-span-6 glass-card rounded-3xl p-4 sm:p-6 shadow-lg space-y-4">
+            <!-- 1. اختيار وضع الإنشاء -->
+            <div>
+                <label class="block text-xs font-extrabold text-slate-700 mb-2">1. اختر طريقة إنشاء الأفاتار:</label>
+                <div class="grid grid-cols-3 gap-2">
+                    <button type="button" data-mode="text" class="mode-btn border-2 border-blue-600 bg-blue-50 text-blue-800 rounded-xl py-2 px-2 text-xs font-bold transition">
+                        ✍️ بالنص فقط
+                    </button>
+                    <button type="button" data-mode="image" class="mode-btn border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 rounded-xl py-2 px-2 text-xs font-bold transition">
+                        🖼️ بصورة مرجعية
+                    </button>
+                    <button type="button" data-mode="both" class="mode-btn border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 rounded-xl py-2 px-2 text-xs font-bold transition">
+                        ✨ صورة + نص
+                    </button>
+                </div>
+            </div>
+
+            <!-- رفع الصورة المرجعية (يظهر في وضعي صورة أو صورة + نص) -->
+            <div id="uploadSection" class="hidden bg-slate-50 border-2 border-dashed border-slate-300 hover:border-blue-400 rounded-2xl p-3.5 transition">
+                <input type="file" id="imageUploadInput" accept="image/*" class="hidden">
+                <div id="uploadPlaceholder" class="text-center py-2 space-y-2">
+                    <div class="text-2xl">📸</div>
+                    <p class="text-xs font-bold text-slate-700">ارفع صورة شخصية أو مرجعية لتحويلها أو تعديلها</p>
+                    <button type="button" id="triggerUploadBtn" class="bg-blue-600 hover:bg-blue-700 active:scale-95 text-white font-bold text-xs px-4 py-2 rounded-xl shadow-sm transition">
+                        📁 اختيار صورة من الجهاز
+                    </button>
+                </div>
+                <div id="previewWrapper" class="hidden flex items-center justify-between gap-3">
+                    <div class="flex items-center gap-3 min-w-0">
+                        <img id="uploadedPreview" alt="الصورة المرفوعة" class="w-16 h-16 rounded-xl object-cover border border-slate-300 shrink-0">
+                        <div class="min-w-0">
+                            <p class="text-xs font-extrabold text-slate-800 truncate">تم اختيار الصورة بنجاح ✓</p>
+                            <p id="uploadedFileName" class="text-[11px] text-slate-500 truncate"></p>
+                        </div>
+                    </div>
+                    <div class="flex items-center gap-1.5 shrink-0">
+                        <button type="button" id="changeUploadBtn" class="bg-white hover:bg-slate-100 border border-slate-300 text-slate-700 font-bold text-xs px-2.5 py-1.5 rounded-lg transition">
+                            تغيير
+                        </button>
+                        <button type="button" id="removeUploadBtn" class="bg-rose-50 hover:bg-rose-100 border border-rose-200 text-rose-700 font-bold text-xs px-2.5 py-1.5 rounded-lg transition">
+                            حذف
+                        </button>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 2. وصف الشخصية والغرفة -->
+            <div>
+                <div class="flex items-center justify-between mb-1.5">
+                    <label for="promptInput" class="block text-xs font-extrabold text-slate-700">2. وصف الأفاتار أو التعديلات المطلوبة:</label>
+                    <button type="button" id="samplePromptBtn" class="text-[11px] font-bold text-blue-600 hover:text-blue-800 underline">
+                        تعبئة وصف غرفة جاهز
+                    </button>
+                </div>
+                <textarea id="promptInput" rows="3" placeholder="مثال: شخصية شاب عربي بملامح ودودة يرتدي قميصاً أزرق داخل غرفة دافئة فيها مكتب وإضاءة ناعمة..." class="w-full rounded-2xl border border-slate-300 bg-white px-3.5 py-2.5 text-xs sm:text-sm text-slate-800 focus:outline-none focus:ring-2 focus:ring-blue-500"></textarea>
+            </div>
+
+            <!-- اختيار النمط الفني للأفاتار -->
+            <div>
+                <label class="block text-xs font-bold text-slate-700 mb-2">3. اختر أسلوب التصميم (Style):</label>
+                <div class="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                    <button type="button" data-style="3D Pixar-style animated character render, clean soft studio lighting" class="style-btn active border-2 border-blue-600 bg-blue-50 text-blue-800 rounded-xl p-2 text-xs font-bold text-center transition">
+                        🎬 ثلاثي الأبعاد 3D
+                    </button>
+                    <button type="button" data-style="Modern stylized digital illustration, clean lineart, warm colors" class="style-btn border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 rounded-xl p-2 text-xs font-bold text-center transition">
+                        🎨 رسم رقمي
+                    </button>
+                    <button type="button" data-style="High-quality anime character portrait, vibrant lighting, detailed" class="style-btn border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 rounded-xl p-2 text-xs font-bold text-center transition">
+                        ⚡ أنمي Anime
+                    </button>
+                    <button type="button" data-style="Anatomical oval construction sketch and clean character design sheet inside a cozy room" class="style-btn border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 rounded-xl p-2 text-xs font-bold text-center transition">
+                        🥚 هيكل بيضاوي
+                    </button>
+                </div>
+            </div>
+
+            <!-- خيار التنزيل: أفاتار لوحده أو داخل غرفة / مشهد -->
+            <div class="bg-slate-50/90 border border-slate-200 rounded-2xl p-3 space-y-2">
+                <label class="block text-xs font-extrabold text-slate-700">4. إعداد الخلفية والتنزيل (أفاتار منفرد أو داخل غرفة):</label>
+                <div class="grid grid-cols-2 gap-2">
+                    <button type="button" data-bgmode="isolated" class="bgmode-btn active border-2 border-indigo-600 bg-indigo-50 text-indigo-800 rounded-xl py-2 px-3 text-xs font-bold transition">
+                        🧍 أفاتار لوحده (خلفية نظيفة)
+                    </button>
+                    <button type="button" data-bgmode="in_room" class="bgmode-btn border border-slate-200 bg-white hover:bg-slate-100 text-slate-700 rounded-xl py-2 px-3 text-xs font-bold transition">
+                        🏠 أفاتار داخل غرفة / مشهد
+                    </button>
+                </div>
+            </div>
+
+            <!-- الحركة والنطق بالنص -->
+            <div class="bg-blue-50/60 border border-blue-200/80 rounded-2xl p-3 space-y-2.5">
+                <div class="flex items-center justify-between">
+                    <label for="speechTextInput" class="block text-xs font-extrabold text-slate-800">5. حركة ونطق الأفاتار بالنص:</label>
+                    <span class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-blue-100 text-blue-700">Gemini TTS + حركة</span>
+                </div>
+                <input type="text" id="speechTextInput" placeholder="اكتب ما تريد أن ينطقه الأفاتار... مثال: أهلاً بكم في الغرفة!" class="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs sm:text-sm text-slate-800 focus:outline-none focus:ring-2 focus:ring-blue-500">
+                <div class="grid grid-cols-3 gap-2">
+                    <select id="motionSelect" class="rounded-xl border border-slate-300 bg-white px-2.5 py-2 text-xs font-bold text-slate-700 focus:outline-none focus:ring-2 focus:ring-blue-500">
+                        <option value="talk">🗣️ حركة نطق وتحدث</option>
+                        <option value="wave">👋 حركة ترحيب ولوّح</option>
+                        <option value="nod">🙂 إيماءة وتحية</option>
+                        <option value="walk">🚶 حركة مشي وتقدم</option>
+                    </select>
+                    <select id="voiceSelect" class="rounded-xl border border-slate-300 bg-white px-2.5 py-2 text-xs font-bold text-slate-700 focus:outline-none focus:ring-2 focus:ring-blue-500">
+                        <option value="Kore">صوت حازم وواضح (Kore)</option>
+                        <option value="Puck">صوت حيوي ومبهج (Puck)</option>
+                        <option value="Zephyr">صوت مشرق ومشرق (Zephyr)</option>
+                        <option value="Charon">صوت معلوماتي هادئ (Charon)</option>
+                    </select>
+                    <button type="button" id="speakAndMoveBtn" class="rounded-xl bg-indigo-600 hover:bg-indigo-700 active:scale-95 text-white font-extrabold text-xs px-3 py-2 shadow transition flex items-center justify-center gap-1">
+                        <span>▶️ انطق وتحرك</span>
+                    </button>
+                </div>
+                <audio id="ttsAudioPlayer" controls class="hidden w-full h-9 mt-1"></audio>
+            </div>
+
+            <!-- زر التوليد الرئيسي -->
+            <button type="button" id="generateBtn" class="w-full py-3.5 px-5 rounded-2xl bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-700 hover:to-indigo-700 active:scale-[0.99] text-white font-extrabold text-sm sm:text-base shadow-lg shadow-blue-600/25 transition flex items-center justify-center gap-2">
+                <span>✨ إنشاء الأفاتار الآن</span>
+            </button>
+        </section>
+
+        <!-- لوحة النتيجة والمعاينة (اليسار) -->
+        <section class="lg:col-span-6 glass-card rounded-3xl p-4 sm:p-6 shadow-lg flex flex-col items-center justify-between min-h-[460px]">
+            <div class="w-full flex items-center justify-between pb-3 border-b border-slate-100">
+                <span class="text-xs sm:text-sm font-extrabold text-slate-800">معاينة الأفاتار التفاعلي</span>
+                <span id="statusBadge" class="text-[11px] font-bold px-2.5 py-1 rounded-full bg-slate-100 text-slate-600">جاهز للإنشاء</span>
+            </div>
+
+            <!-- إطار عرض الصورة أو المجسم 3D التفاعلي -->
+            <div id="avatarStage" class="relative w-full aspect-square max-w-md my-4 rounded-2xl bg-slate-100 border border-slate-200 overflow-hidden flex items-center justify-center shadow-inner">
+                <!-- الحالة الافتراضية قبل التوليد -->
+                <div id="emptyState" class="text-center p-6 space-y-2">
+                    <div class="w-16 h-16 rounded-2xl bg-blue-100 text-blue-600 flex items-center justify-center text-3xl mx-auto shadow-sm">
+                        🧑‍🎨
+                    </div>
+                    <h3 class="text-sm font-extrabold text-slate-800">لم يتم توليد أفاتار بعد</h3>
+                    <p class="text-xs text-slate-500 max-w-xs mx-auto leading-relaxed">
+                        اكتب وصف الشخصية أو ارفع صورتك، واختر (أفاتار لوحده أو داخل غرفة)، ثم اضغط على <strong>"إنشاء الأفاتار الآن"</strong>.
+                    </p>
+                </div>
+
+                <!-- مؤشر التحميل -->
+                <div id="loadingState" class="hidden text-center p-6 space-y-3 generating-anim">
+                    <div class="w-14 h-14 border-4 border-blue-600 border-t-transparent rounded-full animate-spin mx-auto"></div>
+                    <p class="text-sm font-extrabold text-blue-700">جاري رسم وتصميم الأفاتار بالذكاء الاصطناعي...</p>
+                    <p class="text-xs text-slate-500">يستغرق ذلك بضع ثوانٍ فقط</p>
+                </div>
+
+                <!-- الصورة الناتجة المتحركة -->
+                <img id="resultImage" alt="الأفاتار الناتج" class="hidden w-full h-full object-cover transition-transform duration-300 will-change-transform">
+
+                <!-- المجسم ثلاثي الأبعاد الحقيقي (Three.js 3D Mesh) -->
+                <div id="threeViewport" class="hidden w-full h-full relative cursor-grab active:cursor-grabbing"></div>
+
+                <!-- شريط نص النطق العائم -->
+                <div id="subtitleOverlay" class="hidden absolute bottom-3 inset-x-3 bg-slate-900/85 backdrop-blur text-white text-center text-xs sm:text-sm font-bold px-3 py-2 rounded-xl shadow-lg border border-white/15 z-10"></div>
+            </div>
+
+            <!-- لوحة تحريك المجسم ثلاثي الأبعاد (تظهر عند تفعيل أو توليد المجسم 3D) -->
+            <div id="meshControlsPanel" class="hidden w-full bg-slate-50 border border-slate-200 rounded-2xl p-3 mb-3 space-y-2.5">
+                <div class="flex items-center justify-between">
+                    <span class="text-xs font-extrabold text-slate-800">🕹️ تحريك المجسم ثلاثي الأبعاد كما تشاء:</span>
+                    <div class="flex items-center gap-1">
+                        <button type="button" id="poseIdleBtn" class="px-2 py-1 rounded-lg bg-white border border-slate-300 hover:bg-slate-100 text-[11px] font-bold text-slate-700">وقوف</button>
+                        <button type="button" id="poseWaveBtn" class="px-2 py-1 rounded-lg bg-white border border-slate-300 hover:bg-slate-100 text-[11px] font-bold text-slate-700">تلويح</button>
+                        <button type="button" id="poseWalkBtn" class="px-2 py-1 rounded-lg bg-white border border-slate-300 hover:bg-slate-100 text-[11px] font-bold text-slate-700">مشي</button>
+                        <button type="button" id="resetPoseBtn" class="px-2 py-1 rounded-lg bg-blue-50 border border-blue-200 hover:bg-blue-100 text-[11px] font-bold text-blue-700">إعادة ضبط</button>
+                    </div>
+                </div>
+                <div class="grid grid-cols-2 gap-2.5 text-xs">
+                    <div>
+                        <div class="flex justify-between font-bold text-slate-700 mb-1">
+                            <span>الذراع اليمنى</span>
+                            <span id="valArmR" class="text-blue-600">0°</span>
+                        </div>
+                        <input type="range" id="ctrlArmR" min="-140" max="140" value="0" class="w-full accent-blue-600">
+                    </div>
+                    <div>
+                        <div class="flex justify-between font-bold text-slate-700 mb-1">
+                            <span>الذراع اليسرى</span>
+                            <span id="valArmL" class="text-blue-600">0°</span>
+                        </div>
+                        <input type="range" id="ctrlArmL" min="-140" max="140" value="0" class="w-full accent-blue-600">
+                    </div>
+                    <div>
+                        <div class="flex justify-between font-bold text-slate-700 mb-1">
+                            <span>الساق اليمنى</span>
+                            <span id="valLegR" class="text-blue-600">0°</span>
+                        </div>
+                        <input type="range" id="ctrlLegR" min="-80" max="80" value="0" class="w-full accent-blue-600">
+                    </div>
+                    <div>
+                        <div class="flex justify-between font-bold text-slate-700 mb-1">
+                            <span>الساق اليسرى</span>
+                            <span id="valLegL" class="text-blue-600">0°</span>
+                        </div>
+                        <input type="range" id="ctrlLegL" min="-80" max="80" value="0" class="w-full accent-blue-600">
+                    </div>
+                    <div>
+                        <div class="flex justify-between font-bold text-slate-700 mb-1">
+                            <span>التفات الرأس</span>
+                            <span id="valHeadYaw" class="text-blue-600">0°</span>
+                        </div>
+                        <input type="range" id="ctrlHeadYaw" min="-65" max="65" value="0" class="w-full accent-blue-600">
+                    </div>
+                    <div>
+                        <div class="flex justify-between font-bold text-slate-700 mb-1">
+                            <span>دوران الجسم 360°</span>
+                            <span id="valBodyYaw" class="text-blue-600">0°</span>
+                        </div>
+                        <input type="range" id="ctrlBodyYaw" min="-180" max="180" value="0" class="w-full accent-blue-600">
+                    </div>
+                </div>
+            </div>
+
+            <!-- أزرار الإجراءات على النتيجة -->
+            <div class="w-full grid grid-cols-2 sm:grid-cols-4 gap-2">
+                <button type="button" id="build3DMeshBtn" class="py-2.5 px-3 rounded-xl bg-violet-600 hover:bg-violet-700 text-white font-bold text-xs shadow-sm transition flex items-center justify-center gap-1.5">
+                    <span>🧊 مجسم من الصورة</span>
+                </button>
+                <button type="button" id="downloadAvatarBtn" disabled class="py-2.5 px-3 rounded-xl bg-blue-600 disabled:bg-slate-200 disabled:text-slate-400 hover:bg-blue-700 text-white font-bold text-xs shadow-sm transition flex items-center justify-center gap-1.5">
+                    <span>⬇️ حفظ صورة</span>
+                </button>
+                <button type="button" id="downloadMeshBtn" class="py-2.5 px-3 rounded-xl bg-amber-600 hover:bg-amber-700 text-white font-bold text-xs shadow-sm transition flex items-center justify-center gap-1.5">
+                    <span>📦 تنزيل المجسم</span>
+                </button>
+                <button type="button" id="useAsRefBtn" disabled class="py-2.5 px-3 rounded-xl bg-slate-800 disabled:bg-slate-200 disabled:text-slate-400 hover:bg-slate-900 text-white font-bold text-xs shadow-sm transition flex items-center justify-center gap-1.5">
+                    <span>🔄 تعديل</span>
+                </button>
+            </div>
+            <button type="button" id="quickEmbedBtn" class="w-full mt-2 py-2 px-3 rounded-xl bg-indigo-50 hover:bg-indigo-100 border border-indigo-200 text-indigo-800 font-bold text-xs transition flex items-center justify-center gap-1.5">
+                <span>🧩 كود الدمج والربط في المشاهد (غرفة، فصل، متجر، ممر)</span>
+            </button>
+        </section>
+    </main>
+
+    <!-- نافذة كود الدمج في المشاهد (غرفة، فصل، متجر، ممر) والاستدعاء برابط -->
+    <div id="embedModal" class="fixed inset-0 bg-slate-900/60 backdrop-blur-sm hidden items-center justify-center p-4 z-50">
+        <div class="bg-white rounded-3xl max-w-2xl w-full p-5 shadow-2xl border border-slate-200 space-y-4 max-h-[90vh] overflow-y-auto">
+            <div class="flex items-center justify-between pb-3 border-b border-slate-100">
+                <div>
+                    <h3 class="font-extrabold text-slate-900 text-sm sm:text-base">🧩 دمج الأفاتار في المشاهد واستدعاؤه برابط</h3>
+                    <p class="text-[11px] text-slate-500">أضف الأفاتار إلى غرفة أو فصل أو متجر أو ممر، أو استدعه من رابط (مثل GitHub Pages)</p>
+                </div>
+                <button type="button" id="closeEmbedModalBtn" class="w-8 h-8 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold">✕</button>
+            </div>
+
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                    <label class="block text-xs font-bold text-slate-700 mb-1">اسم المشهد / المكان:</label>
+                    <select id="sceneTargetSelect" class="w-full rounded-xl border border-slate-300 bg-slate-50 px-3 py-2 text-xs font-bold text-slate-800">
+                        <option value="غرفة المكتب / Room">غرفة المكتب / Room</option>
+                        <option value="فصل دراسي / Classroom">فصل دراسي / Classroom</option>
+                        <option value="متجر / Store">متجر / Store</option>
+                        <option value="ممر / Corridor">ممر / Corridor</option>
+                    </select>
+                </div>
+                <div>
+                    <label for="remoteAvatarUrlInput" class="block text-xs font-bold text-slate-700 mb-1">رابط الأفاتار الخارجي (GitHub / URL):</label>
+                    <input type="url" id="remoteAvatarUrlInput" placeholder="https://username.github.io/repo/avatar.png" class="w-full rounded-xl border border-slate-300 bg-slate-50 px-3 py-2 text-xs text-slate-800" dir="ltr">
+                </div>
+            </div>
+
+            <div class="flex items-center gap-2">
+                <button type="button" id="loadFromUrlBtn" class="bg-sky-600 hover:bg-sky-700 text-white font-bold px-3.5 py-2 rounded-xl text-xs shadow transition">
+                    🔗 استدعاء الأفاتار من الرابط
+                </button>
+                <button type="button" id="refreshEmbedCodeBtn" class="bg-slate-800 hover:bg-slate-900 text-white font-bold px-3.5 py-2 rounded-xl text-xs shadow transition">
+                    ⚙️ تحديث كود الدمج
+                </button>
+            </div>
+
+            <div>
+                <label class="block text-xs font-bold text-slate-700 mb-1">كود جاهز للدمج داخل أي صفحة أو مشهد (غرفة، فصل، متجر، ممر):</label>
+                <textarea id="embedCodeTextarea" readonly rows="8" class="w-full bg-slate-900 text-emerald-400 font-mono text-xs p-3 rounded-2xl focus:outline-none" dir="ltr"></textarea>
+            </div>
+
+            <div class="flex gap-2">
+                <button type="button" id="copyEmbedCodeBtn" class="flex-1 bg-blue-600 hover:bg-blue-700 text-white font-bold py-2.5 rounded-xl text-xs sm:text-sm transition">
+                    📋 نسخ كود الدمج
+                </button>
+                <button type="button" id="downloadSnippetBtn" class="flex-1 bg-emerald-600 hover:bg-emerald-700 text-white font-bold py-2.5 rounded-xl text-xs sm:text-sm transition">
+                    ⬇️ تنزيل ملف الدمج (.js)
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- إشعار عائم (Toast) -->
+    <div id="toast" class="fixed bottom-5 left-1/2 -translate-x-1/2 bg-slate-900 text-white text-xs sm:text-sm font-bold px-5 py-2.5 rounded-full shadow-xl opacity-0 pointer-events-none transition-opacity duration-300 z-50">
+        رسالة التنبيه
+    </div>
+
+    <script>
+        // إعدادات الحالة
+        let currentMode = 'text'; // 'text' | 'image' | 'both'
+        let selectedStyle = '3D Pixar-style animated character render, clean soft studio lighting';
+        let backgroundMode = 'isolated'; // 'isolated' | 'in_room'
+        let uploadedImageBase64 = null;
+        let uploadedImageMime = 'image/png';
+        let generatedImageDataUrl = null;
+        let motionInterval = null;
+
+        // حالة المجسم ثلاثي الأبعاد القابل للتحريك (Three.js Rig)
+        let is3DMeshActive = false;
+        let threeScene = null;
+        let threeCamera = null;
+        let threeRenderer = null;
+        let threeAvatarRoot = null;
+        let threeHeadPivot = null;
+        let threeJawMesh = null;
+        let threeArmRPivot = null;
+        let threeArmLPivot = null;
+        let threeLegRPivot = null;
+        let threeLegLPivot = null;
+        let threeAnimMode = 'idle'; // 'idle' | 'wave' | 'walk' | 'talk'
+        let threeAnimClock = 0;
+        let extractedPalette = null; // ألوان مستخرجة مباشرة من الصورة المرفوعة أو النص
+
+        // دالة إظهار الإشعارات العائمة
+        function showToast(message, isError = false) {
+            const toast = document.getElementById('toast');
+            if (!toast) return;
+            toast.textContent = message;
+            toast.className = `fixed bottom-5 left-1/2 -translate-x-1/2 text-white text-xs sm:text-sm font-bold px-5 py-2.5 rounded-full shadow-xl transition-opacity duration-300 z-50 ${
+                isError ? 'bg-rose-600' : 'bg-slate-900'
+            }`;
+            toast.classList.remove('opacity-0');
+            setTimeout(() => {
+                toast.classList.add('opacity-0');
+            }, 2800);
+        }
+
+        // دالة مساعدة للاتصال بـ Gemini API مع إعادة المحاولة عند الحاجة
+        async function fetchWithRetry(url, options, maxRetries = 3) {
+            let delay = 1000;
+            for (let attempt = 0; attempt <= maxRetries; attempt++) {
+                try {
+                    const res = await fetch(url, options);
+                    if (!res.ok) {
+                        throw new Error(`HTTP ${res.status}`);
+                    }
+                    return await res.json();
+                } catch (err) {
+                    if (attempt === maxRetries) throw err;
+                    await new Promise(resolve => setTimeout(resolve, delay));
+                    delay *= 2;
+                }
+            }
+        }
+
+        // تحويل Base64 PCM16 إلى ملف صوتي WAV لتشغيل نطق Gemini TTS
+        function base64ToArrayBuffer(base64) {
+            const binaryString = atob(base64);
+            const len = binaryString.length;
+            const bytes = new Uint8Array(len);
+            for (let i = 0; i < len; i++) {
+                bytes[i] = binaryString.charCodeAt(i);
+            }
+            return bytes.buffer;
+        }
+
+        function pcmToWav(pcm16, sampleRate = 24000) {
+            const numChannels = 1;
+            const bitsPerSample = 16;
+            const byteRate = sampleRate * numChannels * (bitsPerSample / 8);
+            const blockAlign = numChannels * (bitsPerSample / 8);
+            const dataSize = pcm16.length * 2;
+            const buffer = new ArrayBuffer(44 + dataSize);
+            const view = new DataView(buffer);
+
+            const writeString = (pos, str) => {
+                for (let i = 0; i < str.length; i++) {
+                    view.setUint8(pos + i, str.charCodeAt(i));
+                }
+            };
+
+            writeString(0, 'RIFF');
+            view.setUint32(4, 36 + dataSize, true);
+            writeString(8, 'WAVE');
+            writeString(12, 'fmt ');
+            view.setUint32(16, 16, true);
+            view.setUint16(20, 1, true);
+            view.setUint16(22, numChannels, true);
+            view.setUint32(24, sampleRate, true);
+            view.setUint32(28, byteRate, true);
+            view.setUint16(32, blockAlign, true);
+            view.setUint16(34, bitsPerSample, true);
+            writeString(36, 'data');
+            view.setUint32(40, dataSize, true);
+
+            let offset = 44;
+            for (let i = 0; i < pcm16.length; i++, offset += 2) {
+                view.setInt16(offset, pcm16[i], true);
+            }
+            return new Blob([buffer], { type: 'audio/wav' });
+        }
+
+        // تشغيل حركة الأفاتار في منطقة المعاينة (يدعم الصورة والمجسم 3D)
+        function playAvatarMotion(motionType, subtitleText = '') {
+            const imgEl = document.getElementById('resultImage');
+            const subEl = document.getElementById('subtitleOverlay');
+
+            if (motionInterval) {
+                clearInterval(motionInterval);
+                motionInterval = null;
+            }
+
+            if (subtitleText && subEl) {
+                subEl.textContent = subtitleText;
+                subEl.classList.remove('hidden');
+            } else if (subEl) {
+                subEl.classList.add('hidden');
+            }
+
+            if (is3DMeshActive) {
+                threeAnimMode = motionType === 'wave' ? 'wave' : (motionType === 'walk' ? 'walk' : 'talk');
+                threeAnimClock = 0;
+                setTimeout(() => {
+                    if (threeAnimMode !== 'walk') threeAnimMode = 'idle';
+                    if (subEl) subEl.classList.add('hidden');
+                }, 3200);
+                return;
+            }
+
+            if (!imgEl || imgEl.classList.contains('hidden')) return;
+
+            let step = 0;
+            motionInterval = setInterval(() => {
+                step++;
+                if (motionType === 'talk') {
+                    const scale = step % 2 === 0 ? 1.03 : 1.0;
+                    const y = step % 2 === 0 ? -4 : 0;
+                    imgEl.style.transform = `translateY(${y}px) scale(${scale})`;
+                } else if (motionType === 'wave') {
+                    const rot = step % 2 === 0 ? 3 : -3;
+                    const y = step % 2 === 0 ? -6 : 0;
+                    imgEl.style.transform = `translateY(${y}px) rotate(${rot}deg)`;
+                } else if (motionType === 'nod') {
+                    const y = step % 2 === 0 ? 5 : -3;
+                    imgEl.style.transform = `translateY(${y}px) scale(1.015)`;
+                } else if (motionType === 'walk') {
+                    const x = step % 2 === 0 ? 10 : -10;
+                    const y = step % 2 === 0 ? -5 : 0;
+                    imgEl.style.transform = `translate(${x}px, ${y}px) scale(1.02)`;
+                }
+
+                if (step >= 12) {
+                    clearInterval(motionInterval);
+                    motionInterval = null;
+                    imgEl.style.transform = 'none';
+                    if (subEl) subEl.classList.add('hidden');
+                }
+            }, 220);
+        }
+
+        // ==========================================
+        // استخراج الألوان والملمس من الصورة المرفوعة أو النص لبناء مجسم مطابق لها
+        // ==========================================
+        function analyzeImageFor3D(imageSrc) {
+            return new Promise((resolve) => {
+                if (!imageSrc) {
+                    resolve(null);
+                    return;
+                }
+                const img = new Image();
+                img.crossOrigin = 'anonymous';
+                img.onload = () => {
+                    try {
+                        const c = document.createElement('canvas');
+                        const size = 64;
+                        c.width = size;
+                        c.height = size;
+                        const ctx = c.getContext('2d');
+                        ctx.drawImage(img, 0, 0, size, size);
+                        const data = ctx.getImageData(0, 0, size, size).data;
+
+                        // أخذ عينة من منطقة الوجه/الرقبة (الوسط العلوي)
+                        let sR = 0, sG = 0, sB = 0, sCount = 0;
+                        for (let y = Math.floor(size * 0.18); y < Math.floor(size * 0.36); y++) {
+                            for (let x = Math.floor(size * 0.38); x < Math.floor(size * 0.62); x++) {
+                                const idx = (y * size + x) * 4;
+                                sR += data[idx]; sG += data[idx + 1]; sB += data[idx + 2]; sCount++;
+                            }
+                        }
+
+                        // أخذ عينة من منطقة الملابس/الصدر (الوسط)
+                        let tR = 0, tG = 0, tB = 0, tCount = 0;
+                        for (let y = Math.floor(size * 0.42); y < Math.floor(size * 0.62); y++) {
+                            for (let x = Math.floor(size * 0.35); x < Math.floor(size * 0.65); x++) {
+                                const idx = (y * size + x) * 4;
+                                tR += data[idx]; tG += data[idx + 1]; tB += data[idx + 2]; tCount++;
+                            }
+                        }
+
+                        // أخذ عينة من منطقة البنطال/الجزء السفلي
+                        let pR = 0, pG = 0, pB = 0, pCount = 0;
+                        for (let y = Math.floor(size * 0.68); y < Math.floor(size * 0.88); y++) {
+                            for (let x = Math.floor(size * 0.36); x < Math.floor(size * 0.64); x++) {
+                                const idx = (y * size + x) * 4;
+                                pR += data[idx]; pG += data[idx + 1]; pB += data[idx + 2]; pCount++;
+                            }
+                        }
+
+                        // أخذ عينة من أعلى الرأس (الشعر)
+                        let hR = 0, hG = 0, hB = 0, hCount = 0;
+                        for (let y = Math.floor(size * 0.06); y < Math.floor(size * 0.17); y++) {
+                            for (let x = Math.floor(size * 0.38); x < Math.floor(size * 0.62); x++) {
+                                const idx = (y * size + x) * 4;
+                                hR += data[idx]; hG += data[idx + 1]; hB += data[idx + 2]; hCount++;
+                            }
+                        }
+
+                        const toHex = (r, g, b, cnt) => {
+                            if (!cnt) return 0x64748b;
+                            const rr = Math.min(255, Math.max(0, Math.round(r / cnt)));
+                            const gg = Math.min(255, Math.max(0, Math.round(g / cnt)));
+                            const bb = Math.min(255, Math.max(0, Math.round(b / cnt)));
+                            return (rr << 16) | (gg << 8) | bb;
+                        };
+
+                        resolve({
+                            skinHex: toHex(sR, sG, sB, sCount),
+                            shirtHex: toHex(tR, tG, tB, tCount),
+                            pantsHex: toHex(pR, pG, pB, pCount),
+                            hairHex: toHex(hR, hG, hB, hCount),
+                            sourceImg: img
+                        });
+                    } catch (e) {
+                        resolve(null);
+                    }
+                };
+                img.onerror = () => resolve(null);
+                img.src = imageSrc;
+            });
+        }
+
+        // ==========================================
+        // بناء وتحريك المجسم ثلاثي الأبعاد (3D Mesh) من الصورة أو النص
+        // ==========================================
+        async function initThreeAvatarMesh(promptText = '') {
+            const viewport = document.getElementById('threeViewport');
+            if (!viewport || typeof THREE === 'undefined') return;
+
+            const activeRefSrc = generatedImageDataUrl || (uploadedImageBase64 ? `data:${uploadedImageMime};base64,${uploadedImageBase64}` : null);
+            extractedPalette = await analyzeImageFor3D(activeRefSrc);
+
+            // تخصيص الألوان من الصورة المرفوعة أولاً ثم النص كبديل
+            const lower = promptText.toLowerCase();
+            let shirtHex = extractedPalette ? extractedPalette.shirtHex : 0x1d4ed8;
+            if (!extractedPalette) {
+                if (lower.includes('أحمر') || lower.includes('red')) shirtHex = 0xdc2626;
+                else if (lower.includes('أخضر') || lower.includes('green')) shirtHex = 0x059669;
+                else if (lower.includes('أسود') || lower.includes('كحلي') || lower.includes('black')) shirtHex = 0x1e293b;
+                else if (lower.includes('برتقالي') || lower.includes('orange')) shirtHex = 0xea580c;
+            }
+
+            let pantsHex = extractedPalette ? extractedPalette.pantsHex : 0x334155;
+            if (!extractedPalette && (lower.includes('أزرق') || lower.includes('جينز') || lower.includes('blue'))) {
+                pantsHex = 0x1e3a8a;
+            }
+
+            const skinHex = extractedPalette ? extractedPalette.skinHex : 0xf1c29b;
+            const hairHex = extractedPalette ? extractedPalette.hairHex : 0x291d16;
+
+            let faceTexture = null;
+            if (extractedPalette && extractedPalette.sourceImg) {
+                const faceCanvas = document.createElement('canvas');
+                faceCanvas.width = 256;
+                faceCanvas.height = 256;
+                const fCtx = faceCanvas.getContext('2d');
+                const src = extractedPalette.sourceImg;
+                // قص منطقة الوجه من الصورة المرفوعة وتطبيقها كملمس على الرأس ثلاثي الأبعاد
+                fCtx.drawImage(
+                    src,
+                    src.width * 0.25,
+                    src.height * 0.08,
+                    src.width * 0.5,
+                    src.height * 0.42,
+                    0,
+                    0,
+                    256,
+                    256
+                );
+                faceTexture = new THREE.CanvasTexture(faceCanvas);
+                faceTexture.needsUpdate = true;
+            }
+
+            if (!threeScene) {
+                threeScene = new THREE.Scene();
+                threeScene.background = new THREE.Color(0xeef2f6);
+
+                const w = viewport.clientWidth || 360;
+                const h = viewport.clientHeight || 360;
+                threeCamera = new THREE.PerspectiveCamera(40, w / h, 0.1, 100);
+                threeCamera.position.set(0, 1.35, 3.8);
+                threeCamera.lookAt(0, 1.15, 0);
+
+                threeRenderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
+                threeRenderer.setSize(w, h);
+                threeRenderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+                threeRenderer.shadowMap.enabled = true;
+                viewport.innerHTML = '';
+                viewport.appendChild(threeRenderer.domElement);
+
+                const ambient = new THREE.AmbientLight(0xffffff, 0.78);
+                threeScene.add(ambient);
+                const keyLight = new THREE.DirectionalLight(0xffffff, 0.85);
+                keyLight.position.set(2.5, 4.5, 3.5);
+                keyLight.castShadow = true;
+                threeScene.add(keyLight);
+
+                // أرضية بسيطة للمجسم
+                const floorMesh = new THREE.Mesh(
+                    new THREE.CylinderGeometry(1.4, 1.4, 0.05, 32),
+                    new THREE.MeshStandardMaterial({ color: 0xcbd5e1, roughness: 0.85 })
+                );
+                floorMesh.position.y = -0.025;
+                floorMesh.receiveShadow = true;
+                threeScene.add(floorMesh);
+
+                const skinMat = new THREE.MeshStandardMaterial({ color: skinHex, roughness: 0.55 });
+                skinMat.name = 'skinMat';
+                const headMat = faceTexture
+                    ? new THREE.MeshStandardMaterial({ map: faceTexture, roughness: 0.55 })
+                    : new THREE.MeshStandardMaterial({ color: skinHex, roughness: 0.55 });
+                headMat.name = 'headMat';
+                const shirtMat = new THREE.MeshStandardMaterial({ color: shirtHex, roughness: 0.65 });
+                shirtMat.name = 'shirtMat';
+                const pantsMat = new THREE.MeshStandardMaterial({ color: pantsHex, roughness: 0.75 });
+                pantsMat.name = 'pantsMat';
+                const shoeMat = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.4 });
+                const hairMat = new THREE.MeshStandardMaterial({ color: hairHex, roughness: 0.8 });
+                hairMat.name = 'hairMat';
+                const eyeMat = new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.2 });
+
+                function ovalMesh(rx, ry, rz, mat) {
+                    const geo = new THREE.SphereGeometry(1, 24, 18);
+                    geo.scale(rx, ry, rz);
+                    const m = new THREE.Mesh(geo, mat);
+                    m.castShadow = true;
+                    return m;
+                }
+
+                threeAvatarRoot = new THREE.Group();
+                threeScene.add(threeAvatarRoot);
+
+                // الصدر والبطن والحوض
+                const chest = ovalMesh(0.23, 0.22, 0.145, shirtMat);
+                chest.position.set(0, 1.38, 0);
+                threeAvatarRoot.add(chest);
+
+                const abdomen = ovalMesh(0.19, 0.17, 0.135, shirtMat);
+                abdomen.position.set(0, 1.17, 0.005);
+                threeAvatarRoot.add(abdomen);
+
+                const pelvis = ovalMesh(0.205, 0.12, 0.14, pantsMat);
+                pelvis.position.set(0, 1.01, 0);
+                threeAvatarRoot.add(pelvis);
+
+                // الرأس والعينان والفك للنطق
+                threeHeadPivot = new THREE.Group();
+                threeHeadPivot.position.set(0, 1.62, 0);
+                threeAvatarRoot.add(threeHeadPivot);
+
+                const head = ovalMesh(0.175, 0.22, 0.185, headMat);
+                head.name = 'headMesh';
+                head.position.set(0, 0.20, 0);
+                threeHeadPivot.add(head);
+
+                const hair = ovalMesh(0.182, 0.12, 0.192, hairMat);
+                hair.position.set(0, 0.32, -0.01);
+                threeHeadPivot.add(hair);
+
+                const eyeL = ovalMesh(0.036, 0.02, 0.015, eyeMat);
+                eyeL.position.set(-0.062, 0.22, 0.172);
+                threeHeadPivot.add(eyeL);
+
+                const eyeR = ovalMesh(0.036, 0.02, 0.015, eyeMat);
+                eyeR.position.set(0.062, 0.22, 0.172);
+                threeHeadPivot.add(eyeR);
+
+                threeJawMesh = ovalMesh(0.045, 0.018, 0.02, new THREE.MeshStandardMaterial({ color: 0x9f1239, roughness: 0.5 }));
+                threeJawMesh.position.set(0, 0.11, 0.172);
+                threeHeadPivot.add(threeJawMesh);
+
+                // بناء الذراع القابلة للتحريك من مفصل الكتف
+                function createRiggedArm(side) {
+                    const pivot = new THREE.Group();
+                    pivot.position.set(side * 0.275, 1.50, 0);
+
+                    const shoulder = ovalMesh(0.062, 0.062, 0.062, shirtMat);
+                    pivot.add(shoulder);
+
+                    const upperArm = ovalMesh(0.052, 0.15, 0.052, shirtMat);
+                    upperArm.position.set(0, -0.15, 0);
+                    pivot.add(upperArm);
+
+                    const forearm = ovalMesh(0.044, 0.145, 0.044, skinMat);
+                    forearm.position.set(0, -0.43, 0.01);
+                    pivot.add(forearm);
+
+                    const hand = ovalMesh(0.036, 0.062, 0.045, skinMat);
+                    hand.position.set(0, -0.59, 0.02);
+                    pivot.add(hand);
+
+                    threeAvatarRoot.add(pivot);
+                    return pivot;
+                }
+
+                threeArmRPivot = createRiggedArm(1);
+                threeArmLPivot = createRiggedArm(-1);
+
+                // بناء الساق القابلة للتحريك من مفصل الورك
+                function createRiggedLeg(side) {
+                    const pivot = new THREE.Group();
+                    pivot.position.set(side * 0.11, 0.95, 0);
+
+                    const thigh = ovalMesh(0.082, 0.22, 0.086, pantsMat);
+                    thigh.position.set(0, -0.21, 0);
+                    pivot.add(thigh);
+
+                    const calf = ovalMesh(0.062, 0.21, 0.066, pantsMat);
+                    calf.position.set(0, -0.63, -0.005);
+                    pivot.add(calf);
+
+                    const shoe = ovalMesh(0.062, 0.042, 0.12, shoeMat);
+                    shoe.position.set(0, -0.85, 0.035);
+                    pivot.add(shoe);
+
+                    threeAvatarRoot.add(pivot);
+                    return pivot;
+                }
+
+                threeLegRPivot = createRiggedLeg(1);
+                threeLegLPivot = createRiggedLeg(-1);
+
+                // تحريك الكاميرا بالسحب داخل منطقة المجسم 3D
+                let draggingMesh = false;
+                let lastPointerX = 0;
+                viewport.addEventListener('pointerdown', (e) => {
+                    draggingMesh = true;
+                    lastPointerX = e.clientX;
+                });
+                window.addEventListener('pointermove', (e) => {
+                    if (!draggingMesh || !threeAvatarRoot) return;
+                    const dx = e.clientX - lastPointerX;
+                    lastPointerX = e.clientX;
+                    threeAvatarRoot.rotation.y += dx * 0.015;
+                });
+                window.addEventListener('pointerup', () => {
+                    draggingMesh = false;
+                });
+
+                // حلقة عرض المجسم ثلاثي الأبعاد
+                function renderThreeLoop() {
+                    requestAnimationFrame(renderThreeLoop);
+                    if (!is3DMeshActive || !threeRenderer || !threeScene || !threeCamera) return;
+
+                    threeAnimClock += 0.06;
+                    if (threeAnimMode === 'walk') {
+                        const swing = Math.sin(threeAnimClock * 1.4) * 0.55;
+                        if (threeLegRPivot) threeLegRPivot.rotation.x = swing;
+                        if (threeLegLPivot) threeLegLPivot.rotation.x = -swing;
+                        if (threeArmRPivot) threeArmRPivot.rotation.x = -swing * 0.7;
+                        if (threeArmLPivot) threeArmLPivot.rotation.x = swing * 0.7;
+                    } else if (threeAnimMode === 'wave') {
+                        if (threeArmRPivot) {
+                            threeArmRPivot.rotation.z = 2.35 + Math.sin(threeAnimClock * 2.5) * 0.35;
+                        }
+                    } else if (threeAnimMode === 'talk') {
+                        if (threeJawMesh) {
+                            threeJawMesh.scale.y = 1 + Math.abs(Math.sin(threeAnimClock * 3.2)) * 1.3;
+                        }
+                        if (threeHeadPivot) {
+                            threeHeadPivot.rotation.x = Math.sin(threeAnimClock * 1.5) * 0.06;
+                        }
+                    } else if (threeJawMesh) {
+                        threeJawMesh.scale.y = 1;
+                    }
+
+                    threeRenderer.render(threeScene, threeCamera);
+                }
+                renderThreeLoop();
+            } else {
+                // تحديث ألوان وملمس المجسم من الصورة المرفوعة أو النص
+                threeScene.traverse((obj) => {
+                    if (obj.material) {
+                        if (obj.material.name === 'shirtMat') {
+                            obj.material.color.setHex(shirtHex);
+                        }
+                        if (obj.material.name === 'pantsMat') {
+                            obj.material.color.setHex(pantsHex);
+                        }
+                        if (obj.material.name === 'skinMat') {
+                            obj.material.color.setHex(skinHex);
+                        }
+                        if (obj.material.name === 'hairMat') {
+                            obj.material.color.setHex(hairHex);
+                        }
+                        if (obj.material.name === 'headMat') {
+                            if (faceTexture) {
+                                obj.material.map = faceTexture;
+                                obj.material.color.setHex(0xffffff);
+                            } else {
+                                obj.material.map = null;
+                                obj.material.color.setHex(skinHex);
+                            }
+                            obj.material.needsUpdate = true;
+                        }
+                    }
+                });
+                const w = viewport.clientWidth || 360;
+                const h = viewport.clientHeight || 360;
+                threeCamera.aspect = w / h;
+                threeCamera.updateProjectionMatrix();
+                threeRenderer.setSize(w, h);
+            }
+
+            is3DMeshActive = true;
+            document.getElementById('emptyState')?.classList.add('hidden');
+            document.getElementById('loadingState')?.classList.add('hidden');
+            document.getElementById('resultImage')?.classList.add('hidden');
+            viewport.classList.remove('hidden');
+            document.getElementById('meshControlsPanel')?.classList.remove('hidden');
+
+            if (downloadAvatarBtn) downloadAvatarBtn.disabled = false;
+            if (statusBadge) {
+                statusBadge.textContent = extractedPalette ? 'مجسم 3D من الصورة جاهز ✓' : 'مجسم 3D جاهز للتحريك ✓';
+                statusBadge.className = 'text-[11px] font-bold px-2.5 py-1 rounded-full bg-violet-100 text-violet-700';
+            }
+        }
+
+        // ربط أشرطة تحريك المفاصل اليدوية للمجسم 3D
+        document.getElementById('build3DMeshBtn')?.addEventListener('click', async () => {
+            const desc = document.getElementById('promptInput')?.value.trim() || '';
+            await initThreeAvatarMesh(desc);
+            showToast('🧊 تم بناء المجسم ثلاثي الأبعاد من الصورة/النص! حرّك مفاصله كما تشاء.');
+        });
+
+        // تصدير وتنزيل ملف المجسم ثلاثي الأبعاد (.obj) وكوده القابل للتحميل
+        function exportThreeAvatarToObj() {
+            if (!threeAvatarRoot) {
+                showToast('أنشئ المجسم ثلاثي الأبعاد أولاً ثم نزّله!', true);
+                return;
+            }
+            threeAvatarRoot.updateMatrixWorld(true);
+            let objContent = '# المجسم ثلاثي الأبعاد للأفاتار (Avatar 3D Mesh)\n';
+            let vertexOffset = 1;
+
+            threeAvatarRoot.traverse((child) => {
+                if (child.isMesh && child.geometry) {
+                    const geom = child.geometry;
+                    const posAttr = geom.attributes.position;
+                    const normAttr = geom.attributes.normal;
+                    const idxAttr = geom.index;
+                    if (!posAttr) return;
+
+                    objContent += `o ${child.name || 'avatar_part'}\n`;
+                    const v = new THREE.Vector3();
+                    for (let i = 0; i < posAttr.count; i++) {
+                        v.fromBufferAttribute(posAttr, i).applyMatrix4(child.matrixWorld);
+                        objContent += `v ${v.x.toFixed(5)} ${v.y.toFixed(5)} ${v.z.toFixed(5)}\n`;
+                    }
+
+                    if (normAttr) {
+                        const n = new THREE.Vector3();
+                        const normalMat = new THREE.Matrix3().getNormalMatrix(child.matrixWorld);
+                        for (let i = 0; i < normAttr.count; i++) {
+                            n.fromBufferAttribute(normAttr, i).applyMatrix3(normalMat).normalize();
+                            objContent += `vn ${n.x.toFixed(5)} ${n.y.toFixed(5)} ${n.z.toFixed(5)}\n`;
+                        }
+                    }
+
+                    if (idxAttr) {
+                        for (let i = 0; i < idxAttr.count; i += 3) {
+                            const a = idxAttr.getX(i) + vertexOffset;
+                            const b = idxAttr.getX(i + 1) + vertexOffset;
+                            const c = idxAttr.getX(i + 2) + vertexOffset;
+                            objContent += normAttr ? `f ${a}//${a} ${b}//${b} ${c}//${c}\n` : `f ${a} ${b} ${c}\n`;
+                        }
+                    }
+                    vertexOffset += posAttr.count;
+                }
+            });
+
+            const blob = new Blob([objContent], { type: 'text/plain;charset=utf-8' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = 'avatar_3d_model.obj';
+            document.body.appendChild(a);
+            a.click();
+            document.body.removeChild(a);
+            URL.revokeObjectURL(url);
+            showToast('📦 تم تنزيل ملف المجسم ثلاثي الأبعاد (avatar_3d_model.obj)!');
+        }
+
+        document.getElementById('downloadMeshBtn')?.addEventListener('click', async () => {
+            if (!threeAvatarRoot) {
+                const desc = document.getElementById('promptInput')?.value.trim() || '';
+                await initThreeAvatarMesh(desc);
+            }
+            exportThreeAvatarToObj();
+        });
+
+        document.getElementById('poseIdleBtn')?.addEventListener('click', () => {
+            resetMeshPose();
+            showToast('وضعية الوقوف');
+        });
+        document.getElementById('poseWaveBtn')?.addEventListener('click', () => {
+            threeAnimMode = 'wave';
+            threeAnimClock = 0;
+            showToast('👋 حركة التلويح');
+        });
+        document.getElementById('poseWalkBtn')?.addEventListener('click', () => {
+            threeAnimMode = 'walk';
+            threeAnimClock = 0;
+            showToast('🚶 حركة المشي');
+        });
+        document.getElementById('resetPoseBtn')?.addEventListener('click', () => {
+            resetMeshPose();
+            showToast('تمت إعادة ضبط المجسم');
+        });
+
+        // تنزيل التطبيق بالكامل كملف HTML مستقل
+        document.getElementById('downloadAppBtn')?.addEventListener('click', () => {
+            const htmlContent = '<!DOCTYPE html>\n<html lang="ar" dir="rtl">\n' + document.documentElement.outerHTML;
+            const blob = new Blob([htmlContent], { type: 'text/html;charset=utf-8' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = 'ai_avatar_generator.html';
+            document.body.appendChild(a);
+            a.click();
+            document.body.removeChild(a);
+            URL.revokeObjectURL(url);
+            showToast('📥 تم تنزيل ملف التطبيق (ai_avatar_generator.html)!');
+        });
+
+        // تبديل وضع الإنشاء (نص / صورة / صورة + نص)
+        const modeBtns = document.querySelectorAll('.mode-btn');
+        const uploadSection = document.getElementById('uploadSection');
+        modeBtns.forEach(btn => {
+            btn.addEventListener('click', () => {
+                modeBtns.forEach(b => {
+                    b.classList.remove('border-2', 'border-blue-600', 'bg-blue-50', 'text-blue-800');
+                    b.classList.add('border', 'border-slate-200', 'bg-white', 'text-slate-700');
+                });
+                btn.classList.remove('border', 'border-slate-200', 'bg-white', 'text-slate-700');
+                btn.classList.add('border-2', 'border-blue-600', 'bg-blue-50', 'text-blue-800');
+
+                currentMode = btn.getAttribute('data-mode');
+                if (currentMode === 'image' || currentMode === 'both') {
+                    uploadSection?.classList.remove('hidden');
+                } else {
+                    uploadSection?.classList.add('hidden');
+                }
+            });
+        });
+
+        // التعامل مع رفع الصورة المرجعية
+        const imageUploadInput = document.getElementById('imageUploadInput');
+        const uploadPlaceholder = document.getElementById('uploadPlaceholder');
+        const previewWrapper = document.getElementById('previewWrapper');
+        const uploadedPreview = document.getElementById('uploadedPreview');
+        const uploadedFileName = document.getElementById('uploadedFileName');
+
+        document.getElementById('triggerUploadBtn')?.addEventListener('click', () => imageUploadInput?.click());
+        document.getElementById('changeUploadBtn')?.addEventListener('click', () => imageUploadInput?.click());
+
+        document.getElementById('removeUploadBtn')?.addEventListener('click', () => {
+            uploadedImageBase64 = null;
+            if (imageUploadInput) imageUploadInput.value = '';
+            previewWrapper?.classList.add('hidden');
+            uploadPlaceholder?.classList.remove('hidden');
+            showToast('تمت إزالة الصورة المرجعية');
+        });
+
+        imageUploadInput?.addEventListener('change', (e) => {
+            const file = e.target.files?.[0];
+            if (!file) return;
+            if (!file.type.startsWith('image/')) {
+                showToast('يرجى اختيار ملف صورة صالح (JPG, PNG, WEBP)', true);
+                return;
+            }
+            uploadedImageMime = file.type;
+            if (uploadedFileName) uploadedFileName.textContent = file.name;
+
+            const reader = new FileReader();
+            reader.onload = (ev) => {
+                const dataUrl = ev.target?.result;
+                if (typeof dataUrl !== 'string') return;
+                uploadedImageBase64 = dataUrl.split(',')[1];
+                if (uploadedPreview) uploadedPreview.src = dataUrl;
+                uploadPlaceholder?.classList.add('hidden');
+                previewWrapper?.classList.remove('hidden');
+                showToast('تم تحميل الصورة المرجعية بنجاح ✓');
+            };
+            reader.readAsDataURL(file);
+        });
+
+        // اختيار النمط الفني
+        const styleBtns = document.querySelectorAll('.style-btn');
+        styleBtns.forEach(btn => {
+            btn.addEventListener('click', () => {
+                styleBtns.forEach(b => {
+                    b.classList.remove('border-2', 'border-blue-600', 'bg-blue-50', 'text-blue-800');
+                    b.classList.add('border', 'border-slate-200', 'bg-white', 'text-slate-700');
+                });
+                btn.classList.remove('border', 'border-slate-200', 'bg-white', 'text-slate-700');
+                btn.classList.add('border-2', 'border-blue-600', 'bg-blue-50', 'text-blue-800');
+                selectedStyle = btn.getAttribute('data-style');
+            });
+        });
+
+        // اختيار وضع الخلفية (أفاتار لوحده أو داخل غرفة)
+        const bgmodeBtns = document.querySelectorAll('.bgmode-btn');
+        bgmodeBtns.forEach(btn => {
+            btn.addEventListener('click', () => {
+                bgmodeBtns.forEach(b => {
+                    b.classList.remove('border-2', 'border-indigo-600', 'bg-indigo-50', 'text-indigo-800');
+                    b.classList.add('border', 'border-slate-200', 'bg-white', 'text-slate-700');
+                });
+                btn.classList.remove('border', 'border-slate-200', 'bg-white', 'text-slate-700');
+                btn.classList.add('border-2', 'border-indigo-600', 'bg-indigo-50', 'text-indigo-800');
+                backgroundMode = btn.getAttribute('data-bgmode');
+            });
+        });
+
+        // مثال جاهز لوصف الأفاتار داخل غرفة
+        document.getElementById('samplePromptBtn')?.addEventListener('click', () => {
+            const promptEl = document.getElementById('promptInput');
+            if (promptEl) {
+                promptEl.value = 'شاب عربي مبتسم بوجه بيضاوي وعينين واسعتين، يرتدي هودي كحلي وبنطال جينز رمادي وحذاء رياضي أبيض، يقف بثقة في منتصف غرفة مكتب عصرية دافئة بها مكتب خشبي وحاسوب محمول ونافذة مشمسة.';
+            }
+        });
+        // توليد الصوت الحقيقي عبر Gemini TTS وتشغيل الحركة
+        document.getElementById('speakAndMoveBtn')?.addEventListener('click', async () => {
+            const textToSpeak = document.getElementById('speechTextInput')?.value.trim() || '';
+            const motionType = document.getElementById('motionSelect')?.value || 'talk';
+            const voiceName = document.getElementById('voiceSelect')?.value || 'Kore';
+
+            if (!textToSpeak) {
+                playAvatarMotion(motionType, '');
+                showToast('تم تشغيل حركة الأفاتار!');
+                return;
+            }
+
+            playAvatarMotion(motionType, textToSpeak);
+
+            try {
+                const apiKey = "";
+                const apiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-preview-tts:generateContent?key=${apiKey}`;
+                const payload = {
+                    contents: [{
+                        parts: [{ text: `انطق بوضوح وحيوية بالعربية: ${textToSpeak}` }]
+                    }],
+                    generationConfig: {
+                        responseModalities: ["AUDIO"],
+                        speechConfig: {
+                            voiceConfig: {
+                                prebuiltVoiceConfig: { voiceName: voiceName }
+                            }
+                        }
+                    },
+                    model: "gemini-2.5-flash-preview-tts"
+                };
+
+                const result = await fetchWithRetry(apiUrl, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(payload)
+                });
+
+                const part = result?.candidates?.[0]?.content?.parts?.[0];
+                const audioData = part?.inlineData?.data;
+                const mimeType = part?.inlineData?.mimeType || 'audio/L16;rate=24000';
+
+                if (audioData) {
+                    const rateMatch = mimeType.match(/rate=(\d+)/);
+                    const sampleRate = rateMatch ? parseInt(rateMatch[1], 10) : 24000;
+                    const pcmData = base64ToArrayBuffer(audioData);
+                    const pcm16 = new Int16Array(pcmData);
+                    const wavBlob = pcmToWav(pcm16, sampleRate);
+                    const audioUrl = URL.createObjectURL(wavBlob);
+
+                    const audioPlayer = document.getElementById('ttsAudioPlayer');
+                    if (audioPlayer) {
+                        audioPlayer.src = audioUrl;
+                        audioPlayer.classList.remove('hidden');
+                        audioPlayer.play().catch(() => {});
+                    }
+                    showToast('🗣️ الأفاتار ينطق الآن بالذكاء الاصطناعي!');
+                }
+            } catch (err) {
+                showToast('تم تشغيل الحركة، وتعذّر توليد الصوت حالياً.', true);
+            }
+        });
+
+        // تنفيذ عملية توليد الأفاتار
+        const generateBtn = document.getElementById('generateBtn');
+        const emptyState = document.getElementById('emptyState');
+        const loadingState = document.getElementById('loadingState');
+        const resultImage = document.getElementById('resultImage');
+        const statusBadge = document.getElementById('statusBadge');
+        const downloadAvatarBtn = document.getElementById('downloadAvatarBtn');
+        const useAsRefBtn = document.getElementById('useAsRefBtn');
+        const quickEmbedBtn = document.getElementById('quickEmbedBtn');
+
+        generateBtn?.addEventListener('click', async () => {
+            const userPrompt = document.getElementById('promptInput')?.value.trim() || '';
+
+            if (currentMode === 'text' && !userPrompt) {
+                showToast('يرجى كتابة وصف للأفاتار أولاً!', true);
+                return;
+            }
+            if ((currentMode === 'image' || currentMode === 'both') && !uploadedImageBase64) {
+                showToast('يرجى رفع صورة مرجعية أولاً!', true);
+                return;
+            }
+
+            // تحديث واجهة المستخدم لحالة التحميل
+            generateBtn.disabled = true;
+            generateBtn.classList.add('opacity-70', 'cursor-not-allowed');
+            emptyState?.classList.add('hidden');
+            resultImage?.classList.add('hidden');
+            loadingState?.classList.remove('hidden');
+            if (statusBadge) {
+                statusBadge.textContent = 'جاري التوليد...';
+                statusBadge.className = 'text-[11px] font-bold px-2.5 py-1 rounded-full bg-blue-100 text-blue-700';
+            }
+
+            const bgInstruction = backgroundMode === 'isolated'
+                ? 'Render the avatar character ALONE on a clean, solid light studio background with no room furniture or extra background props, so it can be easily exported or placed into any scene.'
+                : 'Render the avatar character inside a well-lit interior room/scene matching the description.';
+
+            try {
+                const apiKey = "";
+                const apiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-3.1-flash-image:generateContent?key=${apiKey}`;
+
+                const parts = [];
+                let fullInstruction = '';
+
+                if (currentMode === 'text') {
+                    fullInstruction = `Create a full-body or three-quarter avatar character based on this description: "${userPrompt}". ${bgInstruction} Art style: ${selectedStyle}. Ensure balanced anatomical proportions, natural arm placement, and high visual quality.`;
+                    parts.push({ text: fullInstruction });
+                } else {
+                    const extraText = userPrompt ? `Additional instructions: "${userPrompt}".` : 'Transform the person in this photo into a stylized avatar while preserving their facial features, hairstyle, and likeness.';
+                    fullInstruction = `${extraText} ${bgInstruction} Art style: ${selectedStyle}. Ensure clean proportions and high quality.`;
+                    parts.push({ text: fullInstruction });
+                    parts.push({
+                        inlineData: {
+                            mimeType: uploadedImageMime,
+                            data: uploadedImageBase64
+                        }
+                    });
+                }
+
+                const payload = {
+                    contents: [{
+                        role: 'user',
+                        parts: parts
+                    }],
+                    generationConfig: {
+                        responseModalities: ['IMAGE'],
+                        imageConfig: {
+                            aspectRatio: "1:1"
+                        }
+                    }
+                };
+
+                const result = await fetchWithRetry(apiUrl, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(payload)
+                });
+
+                const imagePart = result?.candidates?.[0]?.content?.parts?.find(p => p.inlineData);
+                if (!imagePart) {
+                    throw new Error('لم يتم استلام صورة من الخادم');
+                }
+
+                generatedImageDataUrl = `data:${imagePart.inlineData.mimeType || 'image/png'};base64,${imagePart.inlineData.data}`;
+                is3DMeshActive = false;
+                document.getElementById('threeViewport')?.classList.add('hidden');
+                document.getElementById('meshControlsPanel')?.classList.add('hidden');
+                if (resultImage) {
+                    resultImage.src = generatedImageDataUrl;
+                    resultImage.style.transform = 'none';
+                    resultImage.classList.remove('hidden');
+                }
+                loadingState?.classList.add('hidden');
+
+                if (downloadAvatarBtn) downloadAvatarBtn.disabled = false;
+                if (useAsRefBtn) useAsRefBtn.disabled = false;
+                if (quickEmbedBtn) quickEmbedBtn.disabled = false;
+                if (statusBadge) {
+                    statusBadge.textContent = 'تم الإنشاء بنجاح ✓';
+                    statusBadge.className = 'text-[11px] font-bold px-2.5 py-1 rounded-full bg-emerald-100 text-emerald-700';
+                }
+                showToast('✨ تم تصميم الأفاتار بنجاح!');
+
+            } catch (error) {
+                loadingState?.classList.add('hidden');
+                if (statusBadge) {
+                    statusBadge.textContent = 'تعذّر التوليد';
+                    statusBadge.className = 'text-[11px] font-bold px-2.5 py-1 rounded-full bg-rose-100 text-rose-700';
+                }
+                if (!generatedImageDataUrl && !is3DMeshActive) {
+                    emptyState?.classList.remove('hidden');
+                } else if (generatedImageDataUrl && !is3DMeshActive) {
+                    resultImage?.classList.remove('hidden');
+                }
+                showToast(`تعذّر توليد الأفاتار: ${error?.message || 'تحقق من الاتصال'}`, true);
+            } finally {
+                generateBtn.disabled = false;
+                generateBtn.classList.remove('opacity-70', 'cursor-not-allowed');
+            }
+        });
+
+        // حفظ صورة الأفاتار الناتجة (يدعم الصورة المولدة أو لقطة المجسم 3D)
+        downloadAvatarBtn?.addEventListener('click', () => {
+            if (is3DMeshActive && threeRenderer && threeScene && threeCamera) {
+                threeRenderer.render(threeScene, threeCamera);
+                const meshDataUrl = threeRenderer.domElement.toDataURL('image/png');
+                const a = document.createElement('a');
+                a.href = meshDataUrl;
+                a.download = 'avatar_3d_mesh.png';
+                document.body.appendChild(a);
+                a.click();
+                document.body.removeChild(a);
+                showToast('⬇️ تم حفظ صورة المجسم ثلاثي الأبعاد (avatar_3d_mesh.png)!');
+                return;
+            }
+            if (!generatedImageDataUrl) return;
+            const suffix = backgroundMode === 'isolated' ? 'avatar_only' : 'avatar_in_room';
+            const a = document.createElement('a');
+            a.href = generatedImageDataUrl;
+            a.download = `${suffix}.png`;
+            document.body.appendChild(a);
+            a.click();
+            document.body.removeChild(a);
+            showToast(`⬇️ تم حفظ الصورة (${suffix}.png) في جهازك!`);
+        });
+
+        // استخدام النتيجة الحالية كصورة مرجعية للتعديل عليها
+        useAsRefBtn?.addEventListener('click', () => {
+            if (!generatedImageDataUrl) return;
+            uploadedImageBase64 = generatedImageDataUrl.split(',')[1];
+            uploadedImageMime = 'image/png';
+            if (uploadedPreview) uploadedPreview.src = generatedImageDataUrl;
+            uploadPlaceholder?.classList.add('hidden');
+            previewWrapper?.classList.remove('hidden');
+
+            // تفعيل وضع "صورة + نص"
+            document.querySelector('.mode-btn[data-mode="both"]')?.click();
+            const promptInput = document.getElementById('promptInput');
+            if (promptInput) {
+                promptInput.value = '';
+                promptInput.placeholder = 'اكتب التعديل الذي تريده على هذه الصورة (مثلاً: غيّر لون الملابس إلى الأخضر، أضف نظارة...)';
+                promptInput.focus();
+            }
+            showToast('🔄 تم نقل الأفاتار للتعديل عليه!');
+        });
+
+        // ==========================================
+        // دمج الأفاتار في المشاهد واستدعاؤه برابط
+        // ==========================================
+        const embedModal = document.getElementById('embedModal');
+        const embedCodeTextarea = document.getElementById('embedCodeTextarea');
+        const sceneTargetSelect = document.getElementById('sceneTargetSelect');
+        const remoteAvatarUrlInput = document.getElementById('remoteAvatarUrlInput');
+
+        function buildSceneEmbedCode() {
+            const sceneName = sceneTargetSelect?.value || 'غرفة المكتب / Room';
+            const remoteUrl = remoteAvatarUrlInput?.value.trim() || (generatedImageDataUrl ? 'LOCAL_GENERATED_AVATAR_DATA_URL' : 'https://username.github.io/avatars/my-avatar.png');
+            const speechLine = document.getElementById('speechTextInput')?.value.trim() || 'مرحباً بكم!';
+            const motionType = document.getElementById('motionSelect')?.value || 'talk';
+
+            const snippet = `// وحدة دمج الأفاتار في مشهد: ${sceneName}
+// يمكن استدعاؤها في أي غرفة أو فصل أو متجر أو ممر أو تحميلها من رابط خارجي
+export function mountAvatarInScene(targetContainerId = 'scene-stage', options = {}) {
+  const container = document.getElementById(targetContainerId);
+  if (!container) return;
+
+  const avatarSrc = options.url || "${remoteUrl}";
+  const avatarEl = document.createElement('img');
+  avatarEl.src = avatarSrc;
+  avatarEl.alt = "${sceneName}";
+  avatarEl.style.cssText = "position:absolute;bottom:8%;left:50%;transform:translateX(-50%);max-height:65%;width:auto;z-index:20;transition:transform 0.25s ease;cursor:pointer;";
+
+  avatarEl.addEventListener('click', () => {
+    const mode = options.motion || "${motionType}";
+    avatarEl.style.transform = mode === 'walk'
+      ? "translateX(calc(-50% + 24px)) translateY(-6px)"
+      : "translateX(-50%) scale(1.05)";
+    setTimeout(() => { avatarEl.style.transform = "translateX(-50%)"; }, 450);
+    if (window.speechSynthesis) {
+      const utter = new SpeechSynthesisUtterance(options.say || "${speechLine}");
+      utter.lang = "ar-SA";
+      window.speechSynthesis.speak(utter);
+    }
+  });
+
+  container.appendChild(avatarEl);
+  return avatarEl;
+}`;
+            if (embedCodeTextarea) embedCodeTextarea.value = snippet;
+        }
+
+        function openEmbedModal() {
+            buildSceneEmbedCode();
+            if (embedModal) {
+                embedModal.classList.remove('hidden');
+                embedModal.classList.add('flex');
+            }
+        }
+
+        document.getElementById('openEmbedModalBtn')?.addEventListener('click', openEmbedModal);
+        document.getElementById('quickEmbedBtn')?.addEventListener('click', openEmbedModal);
+        document.getElementById('closeEmbedModalBtn')?.addEventListener('click', () => {
+            if (embedModal) {
+                embedModal.classList.add('hidden');
+                embedModal.classList.remove('flex');
+            }
+        });
+
+        sceneTargetSelect?.addEventListener('change', buildSceneEmbedCode);
+        remoteAvatarUrlInput?.addEventListener('input', buildSceneEmbedCode);
+        document.getElementById('refreshEmbedCodeBtn')?.addEventListener('click', () => {
+            buildSceneEmbedCode();
+            showToast('⚙️ تم تحديث كود الدمج!');
+        });
+
+        // استدعاء الأفاتار من رابط (مثل GitHub أو رابط صورة مباشر)
+        document.getElementById('loadFromUrlBtn')?.addEventListener('click', () => {
+            const url = remoteAvatarUrlInput?.value.trim() || '';
+            if (!url) {
+                showToast('أدخل رابط الأفاتار أولاً!', true);
+                return;
+            }
+            generatedImageDataUrl = url;
+            if (resultImage) {
+                resultImage.src = url;
+                resultImage.style.transform = 'none';
+                resultImage.classList.remove('hidden');
+            }
+            emptyState?.classList.add('hidden');
+            loadingState?.classList.add('hidden');
+            if (downloadAvatarBtn) downloadAvatarBtn.disabled = false;
+            if (useAsRefBtn) useAsRefBtn.disabled = false;
+            if (quickEmbedBtn) quickEmbedBtn.disabled = false;
+            if (statusBadge) {
+                statusBadge.textContent = 'مستدعى من رابط ✓';
+                statusBadge.className = 'text-[11px] font-bold px-2.5 py-1 rounded-full bg-sky-100 text-sky-700';
+            }
+            buildSceneEmbedCode();
+            showToast('🔗 تم استدعاء الأفاتار من الرابط بنجاح!');
+        });
+
+        document.getElementById('copyEmbedCodeBtn')?.addEventListener('click', () => {
+            if (!embedCodeTextarea) return;
+            embedCodeTextarea.select();
+            document.execCommand('copy');
+            showToast('📋 تم نسخ كود الدمج في المشاهد!');
+        });
+
+        document.getElementById('downloadSnippetBtn')?.addEventListener('click', () => {
+            if (!embedCodeTextarea) return;
+            const blob = new Blob([embedCodeTextarea.value], { type: 'application/javascript;charset=utf-8' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = 'avatar_scene_loader.js';
+            document.body.appendChild(a);
+            a.click();
+            document.body.removeChild(a);
+            URL.revokeObjectURL(url);
+            showToast('⬇️ تم تنزيل ملف الدمج (avatar_scene_loader.js)!');
+        });
+    </script>
+</body>
+</html>
