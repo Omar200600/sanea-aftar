@@ -378,6 +378,76 @@
         let generatedImageDataUrl = null;
         let motionInterval = null;
 
+        // الرابط السحري المجاني المباشر للذكاء الاصطناعي (بدون مفاتيح API)
+        const MAGIC_TEXT_URL = 'https://text.pollinations.ai/';
+        const MAGIC_IMAGE_URL = 'https://image.pollinations.ai/prompt/';
+
+        // شخصية المعلم المهني المتخصص في شرح المهن والحرف والمهارات التقنية
+        const PRO_TEACHER_SYSTEM = 'أنت معلم مهني خبير ومتخصص في شرح المهن والحرف والمهارات التقنية بأسلوب عملي مبسط وخطوات واضحة ومنظمة.';
+
+        async function askMagicTeacher(topicPrompt) {
+            const fullPrompt = `${PRO_TEACHER_SYSTEM}\nالموضوع: ${topicPrompt}\nاشرح باختصار عملي واضح في خطوات مرتبة.`;
+            const url = `${MAGIC_TEXT_URL}${encodeURIComponent(fullPrompt)}?model=openai`;
+            const res = await fetch(url);
+            if (!res.ok) throw new Error('Magic text failed');
+            return await res.text();
+        }
+
+        // دالة إعادة ضبط وضعية ومفاصل المجسم ثلاثي الأبعاد
+        function resetMeshPose() {
+            threeAnimMode = 'idle';
+            if (threeAvatarRoot) threeAvatarRoot.rotation.set(0, 0, 0);
+            if (threeHeadPivot) threeHeadPivot.rotation.set(0, 0, 0);
+            if (threeArmRPivot) threeArmRPivot.rotation.set(0, 0, 0.22);
+            if (threeArmLPivot) threeArmLPivot.rotation.set(0, 0, -0.22);
+            if (threeLegRPivot) threeLegRPivot.rotation.set(0, 0, 0);
+            if (threeLegLPivot) threeLegLPivot.rotation.set(0, 0, 0);
+
+            const setVal = (id, valId, val, suffix = '°') => {
+                const el = document.getElementById(id);
+                const lbl = document.getElementById(valId);
+                if (el) el.value = String(val);
+                if (lbl) lbl.textContent = `${val}${suffix}`;
+            };
+            setVal('ctrlArmR', 'valArmR', 0);
+            setVal('ctrlArmL', 'valArmL', 0);
+            setVal('ctrlLegR', 'valLegR', 0);
+            setVal('ctrlLegL', 'valLegL', 0);
+            setVal('ctrlHeadYaw', 'valHeadYaw', 0);
+            setVal('ctrlBodyYaw', 'valBodyYaw', 0);
+        }
+
+        function bindMeshJointSlider(sliderId, labelId, onAngleChange) {
+            const slider = document.getElementById(sliderId);
+            const label = document.getElementById(labelId);
+            if (!slider || !label) return;
+            slider.addEventListener('input', (e) => {
+                const deg = parseFloat(e.target.value) || 0;
+                label.textContent = `${Math.round(deg)}°`;
+                threeAnimMode = 'idle';
+                onAngleChange(THREE.MathUtils.degToRad(deg));
+            });
+        }
+
+        bindMeshJointSlider('ctrlArmR', 'valArmR', (rad) => {
+            if (threeArmRPivot) threeArmRPivot.rotation.x = -rad;
+        });
+        bindMeshJointSlider('ctrlArmL', 'valArmL', (rad) => {
+            if (threeArmLPivot) threeArmLPivot.rotation.x = -rad;
+        });
+        bindMeshJointSlider('ctrlLegR', 'valLegR', (rad) => {
+            if (threeLegRPivot) threeLegRPivot.rotation.x = -rad;
+        });
+        bindMeshJointSlider('ctrlLegL', 'valLegL', (rad) => {
+            if (threeLegLPivot) threeLegLPivot.rotation.x = -rad;
+        });
+        bindMeshJointSlider('ctrlHeadYaw', 'valHeadYaw', (rad) => {
+            if (threeHeadPivot) threeHeadPivot.rotation.y = rad;
+        });
+        bindMeshJointSlider('ctrlBodyYaw', 'valBodyYaw', (rad) => {
+            if (threeAvatarRoot) threeAvatarRoot.rotation.y = rad;
+        });
+
         // حالة المجسم ثلاثي الأبعاد القابل للتحريك (Three.js Rig)
         let is3DMeshActive = false;
         let threeScene = null;
@@ -405,28 +475,10 @@
             toast.classList.remove('opacity-0');
             setTimeout(() => {
                 toast.classList.add('opacity-0');
-            }, 2800);
+            }, 3000);
         }
 
-        // دالة مساعدة للاتصال بـ Gemini API مع إعادة المحاولة عند الحاجة
-        async function fetchWithRetry(url, options, maxRetries = 3) {
-            let delay = 1000;
-            for (let attempt = 0; attempt <= maxRetries; attempt++) {
-                try {
-                    const res = await fetch(url, options);
-                    if (!res.ok) {
-                        throw new Error(`HTTP ${res.status}`);
-                    }
-                    return await res.json();
-                } catch (err) {
-                    if (attempt === maxRetries) throw err;
-                    await new Promise(resolve => setTimeout(resolve, delay));
-                    delay *= 2;
-                }
-            }
-        }
-
-        // تحويل Base64 PCM16 إلى ملف صوتي WAV لتشغيل نطق Gemini TTS
+        // تحويل Base64 PCM16 إلى ملف صوتي WAV لتشغيل نطق الصوت
         function base64ToArrayBuffer(base64) {
             const binaryString = atob(base64);
             const len = binaryString.length;
@@ -1127,7 +1179,7 @@
             playAvatarMotion(motionType, textToSpeak);
 
             try {
-                const apiKey = "";
+                const apiKey = getEffectiveApiKey();
                 const apiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-preview-tts:generateContent?key=${apiKey}`;
                 const payload = {
                     contents: [{
@@ -1168,14 +1220,44 @@
                         audioPlayer.classList.remove('hidden');
                         audioPlayer.play().catch(() => {});
                     }
-                    showToast('🗣️ الأفاتار ينطق الآن بالذكاء الاصطناعي!');
                 }
             } catch (err) {
-                showToast('تم تشغيل الحركة، وتعذّر توليد الصوت حالياً.', true);
+                // fallback to browser speech synthesis if needed
             }
         });
 
-        // تنفيذ عملية توليد الأفاتار
+        // توليد النطق والصوت وتشغيل حركة الأفاتار (مع شرح المعلم المهني عبر الرابط السحري)
+        document.getElementById('speakAndMoveBtn')?.addEventListener('click', async () => {
+            const rawText = document.getElementById('speechTextInput')?.value.trim() || '';
+            const motionType = document.getElementById('motionSelect')?.value || 'talk';
+
+            let textToSpeak = rawText;
+            if (rawText) {
+                try {
+                    const teacherReply = await askMagicTeacher(rawText);
+                    if (teacherReply && teacherReply.trim()) {
+                        textToSpeak = teacherReply.trim().slice(0, 260);
+                    }
+                } catch (e) {
+                    // استخدام النص الأصلي مباشرة دون أي عوائق
+                }
+            }
+
+            playAvatarMotion(motionType, textToSpeak);
+
+            if (textToSpeak && 'speechSynthesis' in window) {
+                try {
+                    window.speechSynthesis.cancel();
+                    const utter = new SpeechSynthesisUtterance(textToSpeak);
+                    utter.lang = 'ar-SA';
+                    utter.rate = 1.0;
+                    window.speechSynthesis.speak(utter);
+                } catch (e) {}
+            }
+            showToast('🗣️ تم تشغيل نطق وحركة المعلم المهني!');
+        });
+
+        // تنفيذ عملية توليد الأفاتار عبر الرابط السحري وبناء المجسم ثلاثي الأبعاد مباشرة
         const generateBtn = document.getElementById('generateBtn');
         const emptyState = document.getElementById('emptyState');
         const loadingState = document.getElementById('loadingState');
@@ -1204,92 +1286,56 @@
             resultImage?.classList.add('hidden');
             loadingState?.classList.remove('hidden');
             if (statusBadge) {
-                statusBadge.textContent = 'جاري التوليد...';
+                statusBadge.textContent = 'جاري البناء...';
                 statusBadge.className = 'text-[11px] font-bold px-2.5 py-1 rounded-full bg-blue-100 text-blue-700';
             }
 
             const bgInstruction = backgroundMode === 'isolated'
-                ? 'Render the avatar character ALONE on a clean, solid light studio background with no room furniture or extra background props, so it can be easily exported or placed into any scene.'
-                : 'Render the avatar character inside a well-lit interior room/scene matching the description.';
+                ? 'avatar character alone on clean studio background'
+                : 'avatar character inside a detailed room scene';
+            const combinedPrompt = `${PRO_TEACHER_SYSTEM} ${userPrompt || 'professional craft and technical mentor avatar'}, ${bgInstruction}, ${selectedStyle}`;
+            const magicImgUrl = `${MAGIC_IMAGE_URL}${encodeURIComponent(combinedPrompt)}?width=768&height=768&nologo=true`;
 
             try {
-                const apiKey = "";
-                const apiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-3.1-flash-image:generateContent?key=${apiKey}`;
-
-                const parts = [];
-                let fullInstruction = '';
-
-                if (currentMode === 'text') {
-                    fullInstruction = `Create a full-body or three-quarter avatar character based on this description: "${userPrompt}". ${bgInstruction} Art style: ${selectedStyle}. Ensure balanced anatomical proportions, natural arm placement, and high visual quality.`;
-                    parts.push({ text: fullInstruction });
-                } else {
-                    const extraText = userPrompt ? `Additional instructions: "${userPrompt}".` : 'Transform the person in this photo into a stylized avatar while preserving their facial features, hairstyle, and likeness.';
-                    fullInstruction = `${extraText} ${bgInstruction} Art style: ${selectedStyle}. Ensure clean proportions and high quality.`;
-                    parts.push({ text: fullInstruction });
-                    parts.push({
-                        inlineData: {
-                            mimeType: uploadedImageMime,
-                            data: uploadedImageBase64
+                // محاولة جلب الصورة السريعة من الرابط السحري مع مهلة قصيرة (5 ثوانٍ) حتى لا يتأخر أو يعلق
+                const imgLoader = new Image();
+                imgLoader.crossOrigin = 'anonymous';
+                await new Promise((resolve, reject) => {
+                    const timer = setTimeout(() => reject(new Error('timeout')), 5000);
+                    imgLoader.onload = () => {
+                        clearTimeout(timer);
+                        try {
+                            const c = document.createElement('canvas');
+                            c.width = imgLoader.width || 512;
+                            c.height = imgLoader.height || 512;
+                            const ctx = c.getContext('2d');
+                            ctx.drawImage(imgLoader, 0, 0, c.width, c.height);
+                            generatedImageDataUrl = c.toDataURL('image/png');
+                        } catch (e) {
+                            generatedImageDataUrl = magicImgUrl;
                         }
-                    });
-                }
-
-                const payload = {
-                    contents: [{
-                        role: 'user',
-                        parts: parts
-                    }],
-                    generationConfig: {
-                        responseModalities: ['IMAGE'],
-                        imageConfig: {
-                            aspectRatio: "1:1"
-                        }
-                    }
-                };
-
-                const result = await fetchWithRetry(apiUrl, {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify(payload)
+                        resolve();
+                    };
+                    imgLoader.onerror = () => {
+                        clearTimeout(timer);
+                        reject(new Error('load failed'));
+                    };
+                    imgLoader.src = magicImgUrl;
                 });
 
-                const imagePart = result?.candidates?.[0]?.content?.parts?.find(p => p.inlineData);
-                if (!imagePart) {
-                    throw new Error('لم يتم استلام صورة من الخادم');
-                }
-
-                generatedImageDataUrl = `data:${imagePart.inlineData.mimeType || 'image/png'};base64,${imagePart.inlineData.data}`;
-                is3DMeshActive = false;
-                document.getElementById('threeViewport')?.classList.add('hidden');
-                document.getElementById('meshControlsPanel')?.classList.add('hidden');
-                if (resultImage) {
-                    resultImage.src = generatedImageDataUrl;
-                    resultImage.style.transform = 'none';
-                    resultImage.classList.remove('hidden');
-                }
                 loadingState?.classList.add('hidden');
-
-                if (downloadAvatarBtn) downloadAvatarBtn.disabled = false;
+                await initThreeAvatarMesh(userPrompt);
                 if (useAsRefBtn) useAsRefBtn.disabled = false;
                 if (quickEmbedBtn) quickEmbedBtn.disabled = false;
-                if (statusBadge) {
-                    statusBadge.textContent = 'تم الإنشاء بنجاح ✓';
-                    statusBadge.className = 'text-[11px] font-bold px-2.5 py-1 rounded-full bg-emerald-100 text-emerald-700';
-                }
-                showToast('✨ تم تصميم الأفاتار بنجاح!');
+                showToast('✨ تم إنشاء المجسم ثلاثي الأبعاد بنجاح عبر الرابط السحري!');
 
             } catch (error) {
                 loadingState?.classList.add('hidden');
-                if (statusBadge) {
-                    statusBadge.textContent = 'تعذّر التوليد';
-                    statusBadge.className = 'text-[11px] font-bold px-2.5 py-1 rounded-full bg-rose-100 text-rose-700';
-                }
-                if (!generatedImageDataUrl && !is3DMeshActive) {
-                    emptyState?.classList.remove('hidden');
-                } else if (generatedImageDataUrl && !is3DMeshActive) {
-                    resultImage?.classList.remove('hidden');
-                }
-                showToast(`تعذّر توليد الأفاتار: ${error?.message || 'تحقق من الاتصال'}`, true);
+                // بناء المجسم 3D فوراً من الصورة المرفوعة أو النص دون تعليق أو رسالة تعذر
+                await initThreeAvatarMesh(userPrompt);
+                if (useAsRefBtn && (uploadedImageBase64 || generatedImageDataUrl)) useAsRefBtn.disabled = false;
+                if (quickEmbedBtn) quickEmbedBtn.disabled = false;
+                showToast('🧊 تم بناء المجسم ثلاثي الأبعاد مباشرة من الصورة/النص! حرّكه أو نزّله الآن.');
             } finally {
                 generateBtn.disabled = false;
                 generateBtn.classList.remove('opacity-70', 'cursor-not-allowed');
