@@ -588,71 +588,43 @@
         // ==========================================
         function analyzeImageFor3D(imageSrc) {
             return new Promise((resolve) => {
-                if (!imageSrc) {
-                    resolve(null);
-                    return;
-                }
                 const img = new Image();
                 img.crossOrigin = 'anonymous';
                 img.onload = () => {
                     try {
                         const c = document.createElement('canvas');
-                        const size = 64;
-                        c.width = size;
-                        c.height = size;
+                        c.width = 64;
+                        c.height = 64;
                         const ctx = c.getContext('2d');
-                        ctx.drawImage(img, 0, 0, size, size);
-                        const data = ctx.getImageData(0, 0, size, size).data;
+                        ctx.drawImage(img, 0, 0, 64, 64);
+                        const data = ctx.getImageData(0, 0, 64, 64).data;
 
-                        // أخذ عينة من منطقة الوجه/الرقبة (الوسط العلوي)
-                        let sR = 0, sG = 0, sB = 0, sCount = 0;
-                        for (let y = Math.floor(size * 0.18); y < Math.floor(size * 0.36); y++) {
-                            for (let x = Math.floor(size * 0.38); x < Math.floor(size * 0.62); x++) {
-                                const idx = (y * size + x) * 4;
-                                sR += data[idx]; sG += data[idx + 1]; sB += data[idx + 2]; sCount++;
+                        const avgRgb = (x0, y0, x1, y1) => {
+                            let r = 0, g = 0, b = 0, n = 0;
+                            for (let y = Math.max(0, y0); y < Math.min(64, y1); y++) {
+                                for (let x = Math.max(0, x0); x < Math.min(64, x1); x++) {
+                                    const i = (y * 64 + x) * 4;
+                                    r += data[i];
+                                    g += data[i + 1];
+                                    b += data[i + 2];
+                                    n++;
+                                }
                             }
-                        }
-
-                        // أخذ عينة من منطقة الملابس/الصدر (الوسط)
-                        let tR = 0, tG = 0, tB = 0, tCount = 0;
-                        for (let y = Math.floor(size * 0.42); y < Math.floor(size * 0.62); y++) {
-                            for (let x = Math.floor(size * 0.35); x < Math.floor(size * 0.65); x++) {
-                                const idx = (y * size + x) * 4;
-                                tR += data[idx]; tG += data[idx + 1]; tB += data[idx + 2]; tCount++;
-                            }
-                        }
-
-                        // أخذ عينة من منطقة البنطال/الجزء السفلي
-                        let pR = 0, pG = 0, pB = 0, pCount = 0;
-                        for (let y = Math.floor(size * 0.68); y < Math.floor(size * 0.88); y++) {
-                            for (let x = Math.floor(size * 0.36); x < Math.floor(size * 0.64); x++) {
-                                const idx = (y * size + x) * 4;
-                                pR += data[idx]; pG += data[idx + 1]; pB += data[idx + 2]; pCount++;
-                            }
-                        }
-
-                        // أخذ عينة من أعلى الرأس (الشعر)
-                        let hR = 0, hG = 0, hB = 0, hCount = 0;
-                        for (let y = Math.floor(size * 0.06); y < Math.floor(size * 0.17); y++) {
-                            for (let x = Math.floor(size * 0.38); x < Math.floor(size * 0.62); x++) {
-                                const idx = (y * size + x) * 4;
-                                hR += data[idx]; hG += data[idx + 1]; hB += data[idx + 2]; hCount++;
-                            }
-                        }
-
-                        const toHex = (r, g, b, cnt) => {
-                            if (!cnt) return 0x64748b;
-                            const rr = Math.min(255, Math.max(0, Math.round(r / cnt)));
-                            const gg = Math.min(255, Math.max(0, Math.round(g / cnt)));
-                            const bb = Math.min(255, Math.max(0, Math.round(b / cnt)));
-                            return (rr << 16) | (gg << 8) | bb;
+                            return n ? [Math.round(r / n), Math.round(g / n), Math.round(b / n)] : [200, 160, 130];
                         };
 
+                        const rgbToHex = ([r, g, b]) => (r << 16) + (g << 8) + b;
+
+                        const [hr, hg, hb] = avgRgb(24, 2, 40, 12);
+                        const [sr, sg, sb] = avgRgb(24, 12, 40, 24);
+                        const [tr, tg, tb] = avgRgb(20, 26, 44, 42);
+                        const [pr, pg, pb] = avgRgb(22, 44, 42, 60);
+
                         resolve({
-                            skinHex: toHex(sR, sG, sB, sCount),
-                            shirtHex: toHex(tR, tG, tB, tCount),
-                            pantsHex: toHex(pR, pG, pB, pCount),
-                            hairHex: toHex(hR, hG, hB, hCount),
+                            hairHex: rgbToHex([hr, hg, hb]),
+                            skinHex: rgbToHex([sr, sg, sb]),
+                            shirtHex: rgbToHex([tr, tg, tb]),
+                            pantsHex: rgbToHex([pr, pg, pb]),
                             sourceImg: img
                         });
                     } catch (e) {
@@ -664,19 +636,20 @@
             });
         }
 
-        // ==========================================
-        // بناء وتحريك المجسم ثلاثي الأبعاد (3D Mesh) من الصورة أو النص
-        // ==========================================
         async function initThreeAvatarMesh(promptText = '') {
             const viewport = document.getElementById('threeViewport');
             if (!viewport || typeof THREE === 'undefined') return;
 
-            const activeRefSrc = generatedImageDataUrl || (uploadedImageBase64 ? `data:${uploadedImageMime};base64,${uploadedImageBase64}` : null);
-            extractedPalette = await analyzeImageFor3D(activeRefSrc);
+            const refSource = uploadedImageBase64
+                ? `data:${uploadedImageMime};base64,${uploadedImageBase64}`
+                : generatedImageDataUrl;
+            if (refSource) {
+                extractedPalette = await analyzeImageFor3D(refSource);
+            }
 
-            // تخصيص الألوان من الصورة المرفوعة أولاً ثم النص كبديل
+            // تخصيص الألوان وتفاصيل الملابس من الصورة المرفوعة أولاً ثم النص كبديل
             const lower = promptText.toLowerCase();
-            let shirtHex = extractedPalette ? extractedPalette.shirtHex : 0x1d4ed8;
+            let shirtHex = extractedPalette ? extractedPalette.shirtHex : 0x5c4033;
             if (!extractedPalette) {
                 if (lower.includes('أحمر') || lower.includes('red')) shirtHex = 0xdc2626;
                 else if (lower.includes('أخضر') || lower.includes('green')) shirtHex = 0x059669;
@@ -684,7 +657,7 @@
                 else if (lower.includes('برتقالي') || lower.includes('orange')) shirtHex = 0xea580c;
             }
 
-            let pantsHex = extractedPalette ? extractedPalette.pantsHex : 0x334155;
+            let pantsHex = extractedPalette ? extractedPalette.pantsHex : 0x4a3525;
             if (!extractedPalette && (lower.includes('أزرق') || lower.includes('جينز') || lower.includes('blue'))) {
                 pantsHex = 0x1e3a8a;
             }
@@ -692,27 +665,68 @@
             const skinHex = extractedPalette ? extractedPalette.skinHex : 0xf1c29b;
             const hairHex = extractedPalette ? extractedPalette.hairHex : 0x291d16;
 
+            // بناء ملمس وجه متناسق ومستخرج من الصورة المرفوعة دون تمدد أو تشوه جانبي
             let faceTexture = null;
+            let torsoTexture = null;
             if (extractedPalette && extractedPalette.sourceImg) {
-                const faceCanvas = document.createElement('canvas');
-                faceCanvas.width = 256;
-                faceCanvas.height = 256;
-                const fCtx = faceCanvas.getContext('2d');
                 const src = extractedPalette.sourceImg;
-                // قص منطقة الوجه من الصورة المرفوعة وتطبيقها كملمس على الرأس ثلاثي الأبعاد
+
+                const faceCanvas = document.createElement('canvas');
+                faceCanvas.width = 512;
+                faceCanvas.height = 512;
+                const fCtx = faceCanvas.getContext('2d');
+                const skinCss = '#' + skinHex.toString(16).padStart(6, '0');
+                const hairCss = '#' + hairHex.toString(16).padStart(6, '0');
+                fCtx.fillStyle = skinCss;
+                fCtx.fillRect(0, 0, 512, 512);
+                // رسم الشعر في الجزء العلوي من الوجه
+                fCtx.fillStyle = hairCss;
+                fCtx.fillRect(0, 0, 512, 130);
+                // دمج جزء الوجه من الصورة المرفوعة في المنتصف الأمامي بوضوح
                 fCtx.drawImage(
                     src,
-                    src.width * 0.25,
+                    src.width * 0.34,
                     src.height * 0.08,
-                    src.width * 0.5,
-                    src.height * 0.42,
-                    0,
-                    0,
-                    256,
-                    256
+                    src.width * 0.32,
+                    src.height * 0.24,
+                    110,
+                    95,
+                    292,
+                    255
                 );
                 faceTexture = new THREE.CanvasTexture(faceCanvas);
+                faceTexture.flipY = true;
                 faceTexture.needsUpdate = true;
+
+                // بناء ملمس بدلة/سترة وقميص وربطة عنق متناسق مع مظهر الشخصية في الصورة
+                const torsoCanvas = document.createElement('canvas');
+                torsoCanvas.width = 512;
+                torsoCanvas.height = 512;
+                const tCtx = torsoCanvas.getContext('2d');
+                const suitCss = '#' + shirtHex.toString(16).padStart(6, '0');
+                tCtx.fillStyle = suitCss;
+                tCtx.fillRect(0, 0, 512, 512);
+                // أخذ عينة لون قميص داخلي من الصورة إن وجد
+                tCtx.fillStyle = '#f8fafc';
+                tCtx.beginPath();
+                tCtx.moveTo(190, 0);
+                tCtx.lineTo(322, 0);
+                tCtx.lineTo(256, 260);
+                tCtx.closePath();
+                tCtx.fill();
+                // ربطة عنق أنيقة في المنتصف
+                tCtx.fillStyle = '#be123c';
+                tCtx.beginPath();
+                tCtx.moveTo(240, 20);
+                tCtx.lineTo(272, 20);
+                tCtx.lineTo(282, 220);
+                tCtx.lineTo(256, 255);
+                tCtx.lineTo(230, 220);
+                tCtx.closePath();
+                tCtx.fill();
+                torsoTexture = new THREE.CanvasTexture(torsoCanvas);
+                torsoTexture.flipY = true;
+                torsoTexture.needsUpdate = true;
             }
 
             if (!threeScene) {
@@ -732,7 +746,7 @@
                 viewport.innerHTML = '';
                 viewport.appendChild(threeRenderer.domElement);
 
-                const ambient = new THREE.AmbientLight(0xffffff, 0.78);
+                const ambient = new THREE.AmbientLight(0xffffff, 0.82);
                 threeScene.add(ambient);
                 const keyLight = new THREE.DirectionalLight(0xffffff, 0.85);
                 keyLight.position.set(2.5, 4.5, 3.5);
@@ -754,14 +768,25 @@
                     ? new THREE.MeshStandardMaterial({ map: faceTexture, roughness: 0.55 })
                     : new THREE.MeshStandardMaterial({ color: skinHex, roughness: 0.55 });
                 headMat.name = 'headMat';
-                const shirtMat = new THREE.MeshStandardMaterial({ color: shirtHex, roughness: 0.65 });
+                const shirtMat = torsoTexture
+                    ? new THREE.MeshStandardMaterial({ map: torsoTexture, roughness: 0.65 })
+                    : new THREE.MeshStandardMaterial({ color: shirtHex, roughness: 0.65 });
                 shirtMat.name = 'shirtMat';
+                const jacketMat = new THREE.MeshStandardMaterial({ color: shirtHex, roughness: 0.65 });
+                jacketMat.name = 'jacketMat';
                 const pantsMat = new THREE.MeshStandardMaterial({ color: pantsHex, roughness: 0.75 });
                 pantsMat.name = 'pantsMat';
-                const shoeMat = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.4 });
+                const shoeMat = new THREE.MeshStandardMaterial({ color: 0x3f2e21, roughness: 0.45 });
                 const hairMat = new THREE.MeshStandardMaterial({ color: hairHex, roughness: 0.8 });
                 hairMat.name = 'hairMat';
                 const eyeMat = new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.2 });
+
+                function sculptedLimb(topR, botR, len, mat) {
+                    const geo = new THREE.CylinderGeometry(topR, botR, len, 24);
+                    const m = new THREE.Mesh(geo, mat);
+                    m.castShadow = true;
+                    return m;
+                }
 
                 function ovalMesh(rx, ry, rz, mat) {
                     const geo = new THREE.SphereGeometry(1, 24, 18);
@@ -774,17 +799,24 @@
                 threeAvatarRoot = new THREE.Group();
                 threeScene.add(threeAvatarRoot);
 
-                // الصدر والبطن والحوض
-                const chest = ovalMesh(0.23, 0.22, 0.145, shirtMat);
-                chest.position.set(0, 1.38, 0);
+                // جذع البدلة / السترة والبطن والحوض بشكل شخصية متكاملة
+                const chest = sculptedLimb(0.23, 0.195, 0.44, shirtMat);
+                chest.position.set(0, 1.32, 0);
                 threeAvatarRoot.add(chest);
 
-                const abdomen = ovalMesh(0.19, 0.17, 0.135, shirtMat);
-                abdomen.position.set(0, 1.17, 0.005);
-                threeAvatarRoot.add(abdomen);
+                // طيات السترة الأمامية والياقة
+                const lapelL = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.24, 0.03), jacketMat);
+                lapelL.position.set(-0.08, 1.41, 0.145);
+                lapelL.rotation.z = -0.22;
+                threeAvatarRoot.add(lapelL);
 
-                const pelvis = ovalMesh(0.205, 0.12, 0.14, pantsMat);
-                pelvis.position.set(0, 1.01, 0);
+                const lapelR = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.24, 0.03), jacketMat);
+                lapelR.position.set(0.08, 1.41, 0.145);
+                lapelR.rotation.z = 0.22;
+                threeAvatarRoot.add(lapelR);
+
+                const pelvis = sculptedLimb(0.195, 0.185, 0.16, pantsMat);
+                pelvis.position.set(0, 1.03, 0);
                 threeAvatarRoot.add(pelvis);
 
                 // الرأس والعينان والفك للنطق
@@ -792,45 +824,57 @@
                 threeHeadPivot.position.set(0, 1.62, 0);
                 threeAvatarRoot.add(threeHeadPivot);
 
-                const head = ovalMesh(0.175, 0.22, 0.185, headMat);
+                const head = ovalMesh(0.165, 0.205, 0.175, headMat);
                 head.name = 'headMesh';
                 head.position.set(0, 0.20, 0);
                 threeHeadPivot.add(head);
 
-                const hair = ovalMesh(0.182, 0.12, 0.192, hairMat);
-                hair.position.set(0, 0.32, -0.01);
+                const hair = ovalMesh(0.172, 0.11, 0.182, hairMat);
+                hair.position.set(0, 0.31, -0.01);
                 threeHeadPivot.add(hair);
 
-                const eyeL = ovalMesh(0.036, 0.02, 0.015, eyeMat);
-                eyeL.position.set(-0.062, 0.22, 0.172);
+                // أذنان جانبيتان
+                const earL = ovalMesh(0.025, 0.05, 0.035, skinMat);
+                earL.position.set(-0.168, 0.20, 0);
+                threeHeadPivot.add(earL);
+                const earR = ovalMesh(0.025, 0.05, 0.035, skinMat);
+                earR.position.set(0.168, 0.20, 0);
+                threeHeadPivot.add(earR);
+
+                const eyeL = ovalMesh(0.024, 0.018, 0.014, eyeMat);
+                eyeL.position.set(-0.056, 0.215, 0.162);
                 threeHeadPivot.add(eyeL);
 
-                const eyeR = ovalMesh(0.036, 0.02, 0.015, eyeMat);
-                eyeR.position.set(0.062, 0.22, 0.172);
+                const eyeR = ovalMesh(0.024, 0.018, 0.014, eyeMat);
+                eyeR.position.set(0.056, 0.215, 0.162);
                 threeHeadPivot.add(eyeR);
 
-                threeJawMesh = ovalMesh(0.045, 0.018, 0.02, new THREE.MeshStandardMaterial({ color: 0x9f1239, roughness: 0.5 }));
-                threeJawMesh.position.set(0, 0.11, 0.172);
+                threeJawMesh = ovalMesh(0.04, 0.014, 0.018, new THREE.MeshStandardMaterial({ color: 0x9f1239, roughness: 0.5 }));
+                threeJawMesh.position.set(0, 0.12, 0.162);
                 threeHeadPivot.add(threeJawMesh);
 
-                // بناء الذراع القابلة للتحريك من مفصل الكتف
+                // بناء الذراع القابلة للتحريك من مفصل الكتف بشكل أسطواني تشريحي متصل
                 function createRiggedArm(side) {
                     const pivot = new THREE.Group();
-                    pivot.position.set(side * 0.275, 1.50, 0);
+                    pivot.position.set(side * 0.265, 1.48, 0);
 
-                    const shoulder = ovalMesh(0.062, 0.062, 0.062, shirtMat);
+                    const shoulder = ovalMesh(0.06, 0.06, 0.06, jacketMat);
                     pivot.add(shoulder);
 
-                    const upperArm = ovalMesh(0.052, 0.15, 0.052, shirtMat);
-                    upperArm.position.set(0, -0.15, 0);
+                    const upperArm = sculptedLimb(0.058, 0.05, 0.28, jacketMat);
+                    upperArm.position.set(0, -0.14, 0);
                     pivot.add(upperArm);
 
-                    const forearm = ovalMesh(0.044, 0.145, 0.044, skinMat);
-                    forearm.position.set(0, -0.43, 0.01);
+                    const elbow = ovalMesh(0.048, 0.048, 0.048, jacketMat);
+                    elbow.position.set(0, -0.28, 0);
+                    pivot.add(elbow);
+
+                    const forearm = sculptedLimb(0.048, 0.04, 0.27, skinMat);
+                    forearm.position.set(0, -0.415, 0.01);
                     pivot.add(forearm);
 
-                    const hand = ovalMesh(0.036, 0.062, 0.045, skinMat);
-                    hand.position.set(0, -0.59, 0.02);
+                    const hand = ovalMesh(0.036, 0.055, 0.042, skinMat);
+                    hand.position.set(0, -0.575, 0.02);
                     pivot.add(hand);
 
                     threeAvatarRoot.add(pivot);
@@ -840,21 +884,26 @@
                 threeArmRPivot = createRiggedArm(1);
                 threeArmLPivot = createRiggedArm(-1);
 
-                // بناء الساق القابلة للتحريك من مفصل الورك
+                // بناء الساق القابلة للتحريك من مفصل الورك بشكل متكامل
                 function createRiggedLeg(side) {
                     const pivot = new THREE.Group();
-                    pivot.position.set(side * 0.11, 0.95, 0);
+                    pivot.position.set(side * 0.105, 0.95, 0);
 
-                    const thigh = ovalMesh(0.082, 0.22, 0.086, pantsMat);
+                    const thigh = sculptedLimb(0.088, 0.072, 0.42, pantsMat);
                     thigh.position.set(0, -0.21, 0);
                     pivot.add(thigh);
 
-                    const calf = ovalMesh(0.062, 0.21, 0.066, pantsMat);
+                    const knee = ovalMesh(0.068, 0.062, 0.07, pantsMat);
+                    knee.position.set(0, -0.42, 0.005);
+                    pivot.add(knee);
+
+                    const calf = sculptedLimb(0.07, 0.052, 0.42, pantsMat);
                     calf.position.set(0, -0.63, -0.005);
                     pivot.add(calf);
 
-                    const shoe = ovalMesh(0.062, 0.042, 0.12, shoeMat);
-                    shoe.position.set(0, -0.85, 0.035);
+                    const shoe = new THREE.Mesh(new THREE.BoxGeometry(0.115, 0.075, 0.24), shoeMat);
+                    shoe.position.set(0, -0.86, 0.045);
+                    shoe.castShadow = true;
                     pivot.add(shoe);
 
                     threeAvatarRoot.add(pivot);
@@ -916,6 +965,16 @@
                 threeScene.traverse((obj) => {
                     if (obj.material) {
                         if (obj.material.name === 'shirtMat') {
+                            if (torsoTexture) {
+                                obj.material.map = torsoTexture;
+                                obj.material.color.setHex(0xffffff);
+                            } else {
+                                obj.material.map = null;
+                                obj.material.color.setHex(shirtHex);
+                            }
+                            obj.material.needsUpdate = true;
+                        }
+                        if (obj.material.name === 'jacketMat') {
                             obj.material.color.setHex(shirtHex);
                         }
                         if (obj.material.name === 'pantsMat') {
